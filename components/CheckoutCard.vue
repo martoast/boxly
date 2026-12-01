@@ -3,7 +3,29 @@
        and checks out to the warehouse; this card follows it — which store it is on (watch it live), each
        store's real total, then the automatic invoice with Pagar. Everything stays in the thread. -->
   <div :class="part === 'invoice' ? 'bg-white rounded-2xl shadow-sm' : 'bg-white border border-gray-200 rounded-2xl shadow-sm p-4'" class="max-w-sm w-full">
-    <template v-if="part !== 'invoice'">
+    <!-- THE TEAM FLOW (Alex 2026-11-30): the box went to the personal-shopping team as a request; a person sends the final
+         quote (real shipping, taxes, commission) by WhatsApp with the Stripe link. No store checkout runs, nothing to watch. -->
+    <template v-if="part !== 'invoice' && teamFlow">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-sm font-bold text-gray-900">Solicitud recibida<span v-if="requestNumber" class="font-medium text-gray-500"> · {{ requestNumber }}</span></p>
+      <span v-if="!invoiceReady && !paid" class="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700 bg-green-50 px-2 py-0.5 rounded-full">✓ Enviada</span>
+    </div>
+    <p v-if="!invoiceReady && !paid" class="text-[13px] text-gray-700 mt-2 leading-snug">Nuestro equipo de compras revisa tu caja y te escribe por WhatsApp con el total final (envío, impuestos y comisión) y tu link de pago. Aún no has pagado nada.</p>
+    <ul class="mt-3 space-y-2">
+      <li v-for="it in invoiceItems" :key="it.id" class="flex items-center gap-2.5 min-w-0">
+        <img v-if="it.image" :src="it.image" alt="" referrerpolicy="no-referrer" loading="lazy" class="w-10 h-10 rounded-lg object-cover bg-gray-100 shrink-0" />
+        <div v-else class="w-10 h-10 rounded-lg bg-gray-100 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <p class="text-[12px] text-gray-800 leading-snug truncate">{{ it.name }}</p>
+          <p class="text-[11px] text-gray-500 truncate">{{ [it.options, it.quantity > 1 ? `×${it.quantity}` : ''].filter(Boolean).join(' · ') }}</p>
+        </div>
+        <div v-if="it.price" class="text-right shrink-0 text-[12px] font-semibold text-gray-700 tabular-nums">{{ it.price }}</div>
+      </li>
+      <li v-if="!invoiceItems.length" class="text-[12px] text-gray-500">{{ loadError ? 'No pudimos cargar tu solicitud.' : 'Cargando…' }}</li>
+    </ul>
+    <p v-if="invoiceItems.length && !invoiceReady && !paid" class="mt-2 text-[11px] text-gray-400 leading-tight">Precios de tienda en USD. El total final con envío, impuestos y comisión te lo confirma nuestro equipo.</p>
+    </template>
+    <template v-if="part !== 'invoice' && !teamFlow">
     <div class="flex items-center justify-between gap-2">
       <p class="text-sm font-bold text-gray-900">Tu pedido<span v-if="requestNumber" class="font-medium text-gray-500"> · {{ requestNumber }}</span></p>
       <span v-if="working" class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-full">
@@ -164,13 +186,14 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { formatCents, quoteStepLabel, quoteInFlight, quoteTerminal, storeStateLabel, nextStoreName, storeDoneMessage, dropReason, summaryRows, summaryLineDetail, summaryTotal, lineUnavailable, type StoreQuote, type CheckoutSummary } from '~/utils/storeQuotes'
 
 // "Ver en vivo" is back (Alex 2026-10-07): it reopens the checkout video if the shopper closed it.
-const props = withDefaults(defineProps<{ purchaseRequestId: number, requestNumber?: string | null, liveVideo?: boolean, part?: 'all' | 'progress' | 'invoice' }>(), { liveVideo: true, part: 'all' })
+const props = withDefaults(defineProps<{ purchaseRequestId: number, requestNumber?: string | null, liveVideo?: boolean, part?: 'all' | 'progress' | 'invoice', teamFlow?: boolean }>(), { liveVideo: true, part: 'all', teamFlow: false })
 const emit = defineEmits<{ (e: 'watch', session: any): void, (e: 'live', session: any): void, (e: 'store-done', done: { store_id: string, text: string }): void, (e: 'invoice-ready', ready: { kind: 'invoice' | 'manual' }): void }>()
 
 // ONE poller per purchase request, shared by its cards ('progress' and 'invoice' used to poll it twice, every 4 s each):
 // composables/usePurchaseRequest.ts. Once every store settled, the invoice follows within seconds (Stripe); a request still
 // unquoted after ~1 min went to the team's manual quote (invoiceWaitOver).
-const { request, loadError, invoiceWaitOver } = usePurchaseRequest(props.purchaseRequestId, () => { announceDone(); announceInvoice() })
+// The team flow reads the request ONCE (the team may take hours; no poll while it waits).
+const { request, loadError, invoiceWaitOver } = usePurchaseRequest(props.purchaseRequestId, () => { announceDone(); announceInvoice() }, { once: props.teamFlow })
 
 const quotes = computed<StoreQuote[]>(() => request.value?.store_quotes ?? [])
 const summary = computed<CheckoutSummary | null>(() => request.value?.checkout_summary ?? null)
@@ -179,7 +202,7 @@ const manualInvoice = computed(() => sumTotal.value?.kind === 'estimated')
 // Pagar only when the total is the automatic invoice's (no summary: the legacy card).
 const canPay = computed(() => !sumTotal.value || sumTotal.value.canPay)
 const status = computed(() => request.value?.status ?? null)
-const working = computed(() => !request.value || (status.value === 'pending_review' && (!quotes.value.length || quotes.value.some(quoteInFlight))))
+const working = computed(() => !props.teamFlow && (!request.value || (status.value === 'pending_review' && (!quotes.value.length || quotes.value.some(quoteInFlight)))))
 const invoiceReady = computed(() => status.value === 'quoted' && !!request.value?.payment_link)
 const paid = computed(() => ['paid', 'purchased'].includes(status.value))
 const settledWithoutInvoice = computed(() => status.value === 'pending_review' && quotes.value.length > 0 && !quotes.value.some(quoteInFlight))

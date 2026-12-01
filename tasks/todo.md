@@ -1,3 +1,40 @@
+# Team-quoted orders: the AI search builds the box, the team sends the invoice (Alex 2026-11-30)
+
+Alex: shoppers aren't used to the fully automated checkout; they should search, build the Boxly box, and send it. That box
+becomes a purchase request for the personal-shopping team, who add the real shipping, taxes and commission and send the
+Stripe link. Keep the automated flow (live store checkouts → auto invoice) in the code, behind one switch, to come back to.
+Decisions (Alex): nothing automated after the box is sent (no store browsers, no background quote); button "Solicitar cotización".
+
+## Plan
+API (boxly-api)
+- [x] One switch: `services.order_flow` = env BOXLY_ORDER_FLOW, `team` (new default) | `automated` (today's flow).
+- [x] CartController::finalize: start CartQuotes only when the flow is `automated`. In `team`: purchase request
+      (pending_review) + team email + the customer's "recibimos tu solicitud" email right away (already the no-quote path).
+- [x] GET /cart and POST /cart/finalize say `order_flow`, so the app words things right.
+- [x] Check the customer email copy fits ("nuestro equipo te contactará con el total final").
+- [x] Tests: team flow → no store_quotes, no quote job, emails sent; automated → unchanged.
+App (boxly-lead)
+- [x] Box card button "Solicitar cotización" and steps (Agrega · Solicita · Te contactamos · Pagas) in team flow.
+- [x] AI prompt + finalize_order tool text in team flow: the request goes to the personal-shopping team, who contact the
+      shopper by WhatsApp with the final total (shipping, taxes, commission) and the payment link; no live checkout promise.
+- [x] Order card in team flow: "Solicitud recibida" + the items and store prices (estimate), what happens next; no live
+      video, no store rows, no polling loop (one read; Pagar shows once the team sent the invoice).
+- [x] Chat lines after sending: the existing team next-steps lines, right away.
+- [x] Tests + build. The team's side already exists: request page → items, store total incl. shipping/tax + commission %
+      → POST /quote creates and sends the Stripe invoice (AdminPurchaseRequestController::createQuote).
+
+## Review
+- API (boxly-api): `services.order_flow` (BOXLY_ORDER_FLOW, default `team`); finalize starts CartQuotes only in
+  `automated`; /cart + finalize return `order_flow`. The "recibimos tu solicitud" email already says the team sends the
+  final quote with shipping, taxes and fee, so it is unchanged. CartQuotesTest pins `automated`; 2 new tests; 520 pass.
+- App: box card "Solicitar cotización" + steps Agrega · Solicita · Te contactamos · Pagas (no store badges); the chat
+  sends `orderFlow` so the prompt swaps the Finalizar/live-checkout lines (teamFlowPrompt, test:team-flow guards the
+  swaps); finalize_order answers the team flow from the API's order_flow; the order card shows "Solicitud recibida",
+  the items + store prices and what happens next, read once (no polling); Pagar appears once the team sent the invoice.
+- Back to the automated flow: set BOXLY_ORDER_FLOW=automated on the API (nothing else).
+- Deploy order: app first, then API (an app ahead of the API still gets the automatic quote; an API ahead of the app
+  would leave the old card on "Preparando…").
+
 # One poller per order, nothing while hidden, no live-browser remount loop (Alex 2026-11-30)
 
 Problem: boxly-api (512 MB) restarted every ~2 h on 2026-11-30. At the last crash one checkout (PR 671) was being polled

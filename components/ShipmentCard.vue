@@ -1,7 +1,7 @@
 <template>
   <!-- In order (Alex 2026-10-01): while the agent is still adding an item in the store, the live video is the step on
        screen; the box (and its Finalizar) shows once the add is done. -->
-  <div v-if="step !== 2" class="rounded-2xl border border-primary-200 bg-gradient-to-b from-primary-50/80 to-white p-4 max-w-md shadow-sm">
+  <div v-if="teamFlow || step !== 2" class="rounded-2xl border border-primary-200 bg-gradient-to-b from-primary-50/80 to-white p-4 max-w-md shadow-sm">
     <div class="flex items-center justify-between gap-2">
       <p class="text-[14px] font-extrabold text-primary-900 flex items-center gap-1.5">
         📦 Tu caja Boxly
@@ -87,7 +87,7 @@
          through. "Agregar más" stays — that one still does something, and a
          half-empty box is exactly when we want to invite more items. -->
     <div class="mt-3 flex items-center gap-2">
-      <button v-if="!requested" type="button" @click="$emit('order')" class="flex-1 py-2 rounded-xl bg-primary-500 hover:bg-primary-600 active:scale-[.97] text-white text-[12.5px] font-bold shadow-sm shadow-primary-500/20 transition-all">Finalizar carrito</button>
+      <button v-if="!requested" type="button" @click="$emit('order')" class="flex-1 py-2 rounded-xl bg-primary-500 hover:bg-primary-600 active:scale-[.97] text-white text-[12.5px] font-bold shadow-sm shadow-primary-500/20 transition-all">{{ teamFlow ? 'Solicitar cotización' : 'Finalizar carrito' }}</button>
       <button type="button" @click="$emit('add')" :class="requested ? 'flex-1 py-2 rounded-xl bg-primary-500 hover:bg-primary-600 active:scale-[.97] text-white text-[12.5px] font-bold shadow-sm shadow-primary-500/20 transition-all' : 'px-3 py-2 rounded-xl border border-primary-200 text-primary-700 text-[12.5px] font-semibold hover:bg-primary-50 active:scale-[.97] transition-all'">Agregar más</button>
     </div>
     <p class="mt-2 text-[10px] text-gray-400 leading-tight">Estimado para que veas cómo se llena tu caja. El tamaño y el costo final se confirman en tu cotización.</p>
@@ -102,6 +102,9 @@ const props = defineProps({
   requested: { type: Boolean, default: false },
   // Boxly Lab: (item) => { status, store } from the live Boxly cart, or null. Absent = the ordinary box card.
   storeStatus: { type: Function, default: null },
+  // THE TEAM FLOW (Alex 2026-11-30, the API's order_flow): the box is sent as a request and the personal-shopping team sends
+  // the final quote; no store carts are built. false = the automated flow (live store checkouts → invoice).
+  teamFlow: { type: Boolean, default: false },
 })
 defineEmits(['order', 'add'])
 
@@ -123,7 +126,7 @@ const packed = computed(() => (s.value.items || []).filter((it) => !it.unboxable
 const freight = computed(() => (s.value.items || []).filter((it) => it.unboxable))
 const byWeight = computed(() => s.value.limited_by === 'weight')
 
-const STEPS = ['Agrega', 'Carrito real', 'Finalizar', 'Una factura']
+const STEPS = computed(() => props.teamFlow ? ['Agrega', 'Solicita', 'Te contactamos', 'Pagas'] : ['Agrega', 'Carrito real', 'Finalizar', 'Una factura'])
 const statusOf = (it) => {
   const r = props.storeStatus ? props.storeStatus(it) : null
   if (!r) return null
@@ -137,6 +140,8 @@ const statusOf = (it) => {
 // The step the order is at: 4 once it was finalized, 2 while any item is still going into a store cart, else 3
 // (everything is in its store cart: add more or finalize).
 const step = computed(() => {
+  // team flow: 1 empty box, 2 adding (ask for the quote), 3 once sent (the team contacts them)
+  if (props.teamFlow) return props.requested ? 3 : packed.value.length ? 2 : 1
   if (props.requested) return 4
   const st = packed.value.map((it) => props.storeStatus?.(it)?.status).filter(Boolean)
   if (!st.length) return 1

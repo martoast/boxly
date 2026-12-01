@@ -34,7 +34,8 @@
     "test:variant-chrome": "node --experimental-strip-types server/api/variant-chrome.test.mjs",
     "test:label-tracking": "node --experimental-strip-types utils/labelTracking.test.mjs",
     "test:campaign-schedule": "node --experimental-strip-types utils/campaignSchedule.test.mjs",
-    "test:polling": "node --experimental-strip-types utils/sharedPoll.test.mjs && node --experimental-strip-types utils/liveShown.test.mjs"
+    "test:polling": "node --experimental-strip-types utils/sharedPoll.test.mjs && node --experimental-strip-types utils/liveShown.test.mjs",
+    "test:team-flow": "node server/api/team-flow.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.84",

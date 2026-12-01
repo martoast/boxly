@@ -6,6 +6,8 @@ import { prPollMore, prSettledWithoutInvoice } from '~/utils/purchaseRequestPoll
 
 // when each request was first seen with every store settled and no invoice yet (shared by its cards)
 const settledSince = new Map<string, number>()
+// requests read once, not polled (the team flow: the personal-shopping team quotes it, maybe hours later)
+const readOnce = new Set<string>()
 let registry: ReturnType<typeof createPollRegistry<any>> | null = null
 function pollRegistry() {
   if (registry) return registry
@@ -13,6 +15,7 @@ function pollRegistry() {
   registry = createPollRegistry<any>({
     fetch: async (id) => { const r = await $customFetch(`/purchase-requests/${id}`); return r?.data ?? r },
     more: (r, _state, key) => {
+      if (readOnce.has(key)) return !r
       if (prSettledWithoutInvoice(r)) { if (!settledSince.has(key)) settledSince.set(key, Date.now()) } else settledSince.delete(key)
       return prPollMore(r, settledSince.get(key) ?? null, Date.now())
     },
@@ -20,7 +23,8 @@ function pollRegistry() {
   return registry
 }
 
-export function usePurchaseRequest(id: number | string, onUpdate?: (r: any) => void) {
+export function usePurchaseRequest(id: number | string, onUpdate?: (r: any) => void, opts: { once?: boolean } = {}) {
+  if (opts.once) readOnce.add(String(id))
   const request = ref<any>(null)
   const loadError = ref(false)
   // The invoice wait is over (stores settled a minute ago, no invoice): the team's manual quote.
