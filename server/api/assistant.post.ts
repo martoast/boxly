@@ -959,6 +959,7 @@ ${loggedIn
   ? '- This user is signed in: live search, the box (their real store carts) and Finalizar are all theirs.'
   : '- This user is a GUEST. Live search, the box and every order need a Boxly account (the live browser, the cart and the order are theirs). For ANY product request or order, call create_account — it opens a button that takes them to register (email or Google) and brings them back here to continue. Do NOT ask for name/email/phone yourself, and never describe or invent products for a guest. Questions about Boxly itself are answered normally.'}
 - Be concise, friendly, and in the user's language (default Spanish, es-MX).`
+  return teamFlow ? teamFlowPrompt(prompt) : prompt
 }
 
 
@@ -994,7 +995,6 @@ This customer is ${loggedIn ? 'SIGNED IN — you can create orders/requests and 
 === END BOXLY OS MODE ===
 
 `
-  return teamFlow ? teamFlowPrompt(prompt) : prompt
 }
 
 // THE TEAM FLOW (Alex 2026-11-30: "we would rather them get the human contact after they build the box"): the box card's button is
