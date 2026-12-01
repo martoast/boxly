@@ -412,7 +412,7 @@
                   <template v-for="(part, i) in m.parts" :key="'w' + i">
                     <!-- An item held for a size/colour pick returns hold:true; with nothing else in the box there is no box to
                          draw yet, so show the picker alone rather than an empty "Tu caja Boxly 0" card. -->
-                    <LazyShipmentCard v-if="part.type === 'tool-show_shipment' && part.state === 'output-available' && !(part.output?.hold && !part.output?.items?.length) && i === lastShipmentPart(m)" :store-status="user ? itemStatus : null" :shipment="enrichShipment(part.output)" :requested="orderedBox(m, i)" @order="onFinalizeShipment" @add="onAddMore" />
+                    <LazyShipmentCard v-if="part.type === 'tool-show_shipment' && part.state === 'output-available' && !(part.output?.hold && !part.output?.items?.length) && i === lastShipmentPart(m)" :store-status="user ? itemStatus : null" :team-flow="teamFlow" :shipment="enrichShipment(part.output)" :requested="orderedBox(m, i)" @order="onFinalizeShipment" @add="onAddMore" />
                     <!-- Sizes/colours with LIVE availability for the item just added (read from its stored URL by show_shipment). -->
                     <!-- The pick happens on the product's PICKER CARD in the chat (Alex, 2026-09-29, replacing the modal of
                          2026-09-11). When the box holds an item for a pick, the chat points at that card (creating it if missing). -->
@@ -426,7 +426,7 @@
                       @add-all="sendLinkList" @similar="askSimilar" />
                     <!-- The order placed from the box — live store checkouts, real totals, then Pagar. (tool-finalize_lab_order
                          is the same card in chats from the Boxly Lab days, before 2026-09-28.) -->
-                    <LazyCheckoutCard v-else-if="FINALIZE_PARTS.has(part.type) && part.state === 'output-available' && part.output?.purchase_request_id" :purchase-request-id="part.output.purchase_request_id" :request-number="part.output.request_number" @watch="watchLive" @live="onCheckoutLive" :part="hasInvoiceMessage(part.output.purchase_request_id) ? 'progress' : 'all'" @store-done="(d) => onStoreDone(part.output.purchase_request_id, d)" @invoice-ready="(r) => onInvoiceReady(part.output.purchase_request_id, part.output.request_number, r)" />
+                    <LazyCheckoutCard v-else-if="FINALIZE_PARTS.has(part.type) && part.state === 'output-available' && part.output?.purchase_request_id" :purchase-request-id="part.output.purchase_request_id" :team-flow="part.output.order_flow === 'team'" :request-number="part.output.request_number" @watch="watchLive" @live="onCheckoutLive" :part="hasInvoiceMessage(part.output.purchase_request_id) ? 'progress' : 'all'" @store-done="(d) => onStoreDone(part.output.purchase_request_id, d)" @invoice-ready="(r) => onInvoiceReady(part.output.purchase_request_id, part.output.request_number, r)" />
                     <!-- The invoice, posted after the store lines (Alex 2026-10-05) -->
                     <LazyCheckoutCard v-else-if="part.type === 'data-invoice' && part.data?.purchase_request_id && part.data.kind !== 'manual'" :purchase-request-id="part.data.purchase_request_id" :request-number="part.data.request_number" part="invoice" />
                     <div v-else-if="FINALIZE_PARTS.has(part.type) && (part.state === 'input-streaming' || part.state === 'input-available')" class="flex items-center gap-2 text-xs text-gray-400 pl-1">
@@ -795,9 +795,13 @@ function watchLive(s) {
 }
 // A box item's place in its store's real cart (the live Boxly cart, matched by product name).
 const normTitle = (v) => String(v ?? '').trim().toLowerCase()
+// THE ORDER FLOW (Alex 2026-11-30; the API's order_flow): 'team' (default) = the box is sent as a request ("Solicitar
+// cotización") and the personal-shopping team sends the final quote; 'automated' = live store checkouts → the invoice.
+const teamFlow = computed(() => boxlyCart.cart.value?.order_flow !== 'automated')
 function itemStatus(it) {
   // With store sync off nothing moves a line out of 'pending': no store status at all (the box card would wait forever).
-  if (boxlyCart.cart.value?.sync_enabled !== true) return null
+  // Same in the team flow: no store cart is built.
+  if (boxlyCart.cart.value?.sync_enabled !== true || teamFlow.value) return null
   const lines = boxlyCart.cart.value?.items || []
   const exact = lines.filter((l) => normTitle(l.title) === normTitle(it?.name))
   const titled = exact.length ? exact : lines.filter((l) => normTitle(it?.name) && normTitle(l.title).startsWith(normTitle(it.name)))
@@ -1836,6 +1840,7 @@ const chat = new Chat({
         ...(consumeCardTap() ? { fromStarterCard: true } : {}),
         // Finalizing runs the real store checkouts in the chat; a Finalizar tap makes it the one move.
         ...(consumeFinalizeTap() ? { finalizeTap: true } : {}),
+        ...(boxlyCart.cart.value?.order_flow ? { orderFlow: boxlyCart.cart.value.order_flow } : {}),
         ...(pendingCartEvent ? { cartEvent: consumeCartEvent() } : {}),
       } }
     },
