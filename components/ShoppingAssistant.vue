@@ -2385,7 +2385,8 @@ async function onFinalizeShipment() {
   if (isBusy.value) return
   await chatTokenForSend()
   // Explicit FINALIZE — the AI creates the one purchase request from everything in the cart.
-  const text = 'Ya, eso es todo — finaliza y crea mi pedido con todo lo que tengo en el carrito.'
+  // Team flow (Alex 2026-12-01): it asks for the purchase's quote — their invoice for the request, not for the box.
+  const text = teamFlow.value ? 'Ya, eso es todo — quiero solicitar mi cotización de la compra.' : 'Ya, eso es todo — finaliza y crea mi pedido con todo lo que tengo en el carrito.'
   if (user.value) finalizeTapped.value = true
   ensureConversation(text)
   chat.sendMessage({ text })
