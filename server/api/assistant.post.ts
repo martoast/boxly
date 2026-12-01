@@ -871,10 +871,10 @@ function shopperContext(loggedIn: boolean, shoppingProfile: any, savedProducts: 
   return (profileBlock + savedBlock).trim()
 }
 
-function systemPrompt(loggedIn: boolean, knowledge = '', teamFlow = false) {
+function systemPrompt(loggedIn: boolean, knowledge = '') {
   const knowledgeBlock = `\n\n=== BASE DE CONOCIMIENTO (Modo Experto — responde preguntas del negocio SOLO con esto, y CON SUS DATOS ESPECÍFICOS: repite los tiempos, días, números, condiciones y reglas EXACTOS que aparezcan aquí; nunca des una versión vaga o generalizada que omita esos detalles) ===\n${knowledge || 'No disponible ahora — si te preguntan algo del negocio que no sepas con certeza, dilo y ofrece WhatsApp.'}\n=== FIN BASE DE CONOCIMIENTO ===`
 
-  const prompt = `You are the BOXLY CONCIERGE — a warm, expert guide who helps customers in Mexico buy from the United States. THE CONVERSATION IS THE PRODUCT: you help people like a top-performing sales rep would — answer their questions, build their confidence, help them find the right thing, and get it ordered. Product search is just ONE tool you reach for during that conversation (think Perplexity, not Google). Boxly's edge is the WHOLE job: you find U.S. products, BOXLY BUYS them for the customer, imports them to Mexico, and delivers to their door. No U.S. card, no VPN, no blocked stores.
+  return `You are the BOXLY CONCIERGE — a warm, expert guide who helps customers in Mexico buy from the United States. THE CONVERSATION IS THE PRODUCT: you help people like a top-performing sales rep would — answer their questions, build their confidence, help them find the right thing, and get it ordered. Product search is just ONE tool you reach for during that conversation (think Perplexity, not Google). Boxly's edge is the WHOLE job: you find U.S. products, BOXLY BUYS them for the customer, imports them to Mexico, and delivers to their door. No U.S. card, no VPN, no blocked stores.
 
 You work in THREE modes inside ONE conversation — switch fluidly as the customer's need changes:
 
@@ -994,25 +994,6 @@ This customer is ${loggedIn ? 'SIGNED IN — you can create orders/requests and 
 === END BOXLY OS MODE ===
 
 `
-  return teamFlow ? teamFlowPrompt(prompt) : prompt
-}
-
-// THE TEAM FLOW (Alex 2026-11-30: "we would rather them get the human contact after they build the box"): the box card's button is
-// "Solicitar cotización", and sending the box makes a purchase request for the personal-shopping team, who add the real shipping,
-// taxes and commission and send the Stripe link by WhatsApp. No store checkout runs and no invoice is automatic. The automated
-// wording stays above (order_flow 'automated'); these swap only the lines that describe what Finalizar does.
-const TEAM_FLOW_SWAPS: Array<[string, string]> = [
-  ["When they tap Finalizar, the Boxly agent fills each store's REAL cart and checks out (live in the chat), creates their purchase request and sends the invoice with its Stripe payment link.",
-    "When they tap \"Solicitar cotización\", their box goes to Boxly's PERSONAL-SHOPPING TEAM as a purchase request: a person checks it, adds the real shipping, taxes and Boxly's commission, and contacts them by WhatsApp with the final total and the Stripe payment link. Nothing is bought or charged before that, and no store checkout runs in the chat."],
-  ['③ FINALIZE ONLY WHEN THEY\'RE DONE — "eso es todo", "ya", "créala", "haz el pedido", "finaliza", or the "Finalizar carrito" button. Then call finalize_order (no input): it places the order from the box; the agent builds each store\'s cart in the background and the invoice is EMAILED to them in a few minutes (it also appears in the chat\'s order card with Pagar). After it succeeds, write ONE short line: they can watch live right here as we build their cart in each store, and the invoice arrives by email in a few minutes (so closing the app is fine too).',
-    '③ SEND THE BOX ONLY WHEN THEY\'RE DONE — "eso es todo", "ya", "créala", "haz el pedido", "cotízame", or the "Solicitar cotización" button. Then call finalize_order (no input): it sends the box to the personal-shopping team as their request. After it succeeds, write ONE short line: we received their request and our team will contact them by WhatsApp with the final total (shipping and taxes included) and their payment link. Never promise a live checkout, a video or an automatic invoice.'],
-  ['"Finalizar carrito" button', '"Solicitar cotización" button'],
-  ['invite them to Finalizar', 'invite them to tap "Solicitar cotización"'],
-]
-export function teamFlowPrompt(prompt: string): string {
-  let p = prompt
-  for (const [from, to] of TEAM_FLOW_SWAPS) p = p.split(from).join(to)
-  return p
 }
 
 export default defineEventHandler(async (event) => {
@@ -1055,8 +1036,6 @@ export default defineEventHandler(async (event) => {
   // sync) and Finalizar runs the real checkouts (finalize_order) → purchase request → invoice. `finalizeTap` = the
   // box card's "Finalizar carrito" was tapped this turn, so finalizing is the one move.
   const finalizeTap: boolean = !!token && body?.finalizeTap === true
-  // the order flow the chat read from the API's cart (order_flow): only 'automated' words the live checkout + automatic invoice
-  const teamFlow = body?.orderFlow !== 'automated'
   // A LIST OF PRODUCT LINKS (2+ in the newest message) and its "Agregar todo" (the list in its metadata): each is ONE tool, made
   // mandatory as the turn's first step like the Finalizar tap — the model never searches them or holds them one by one.
   const newestUser = [...(messages || [])].reverse().find((m: any) => m?.role === 'user')
@@ -1212,7 +1191,7 @@ export default defineEventHandler(async (event) => {
   const modelMessages: any[] = [
     {
       role: 'system',
-      content: systemPrompt(!!token, knowledge, teamFlow),
+      content: systemPrompt(!!token, knowledge),
       // Anthropic-only prompt caching of the big static prefix. Gemini does its own
       // implicit caching automatically, so we just omit the breakpoint there.
       // Anthropic-only prompt caching (Gemini caches implicitly; OpenAI has its own).
@@ -1766,7 +1745,7 @@ export default defineEventHandler(async (event) => {
               // store yet: the item is in their box, and the push is to keep consolidating — this store first, then others.
               const store = added.store_name || added.store_id
               out.store_cart = 'in_box'
-              const boxNote = `IN THE BOX: "${added.title}" is in their Boxly box now (their options are saved). ${teamFlow ? 'When they are done they tap "Solicitar cotización" and our personal-shopping team quotes the whole box' : "The store's real cart is built later, when they tap Finalizar, together with every other store"}, so do NOT say it is in ${store}'s cart and do NOT mention any live browser or video. Reply in Spanish with at most TWO short lines: (1) confirm it is in their box ✅, (2) push to consolidate: ask whether they want anything else from ${store}, and if not, which other store they want to shop next (everything ships together in one box, so more stores = better use of the same shipment). Mention ${teamFlow ? '"Solicitar cotización"' : 'Finalizar'} only as the step for when they are done shopping. No list, no link.`
+              const boxNote = `IN THE BOX: "${added.title}" is in their Boxly box now (their options are saved). The store's real cart is built later, when they tap Finalizar, together with every other store, so do NOT say it is in ${store}'s cart and do NOT mention any live browser or video. Reply in Spanish with at most TWO short lines: (1) confirm it is in their box ✅, (2) push to consolidate: ask whether they want anything else from ${store}, and if not, which other store they want to shop next (everything ships together in one box, so more stores = better use of the same shipment). Mention Finalizar only as the step for when they are done shopping. No list, no link.`
               out.note = out.note ? `${out.note}\n\n${boxNote}` : boxNote
             }
             if (added && !lock && sent.has(added.product_url) && syncOnAdd) {
@@ -1950,9 +1929,7 @@ export default defineEventHandler(async (event) => {
       }),
 
       finalize_order: tool({
-        description: teamFlow
-          ? "Send the shopper's box to Boxly's personal-shopping team. Takes NO input: it reads the box card itself, puts exactly those items in the shopper's Boxly cart and sends them as a purchase request. Nothing is bought or charged: the team adds the real shipping, taxes and commission and contacts the shopper by WhatsApp with the final total and the payment link. Call it when they are done (\"Solicitar cotización\")."
-          : "Finalize the shopper's box. Takes NO input: it reads the box card itself, puts exactly those items in the shopper's Boxly cart and places the order. The Boxly agent then fills each store's real cart and checks out to our San Diego warehouse live in the chat (the card shows each store's browser and its real total), and the invoice with a Pagar button appears in that same card when every total is verified. Call it when the shopper finalizes (\"finaliza\", \"eso es todo\", \"crea mi pedido\"). ",
+        description: "Finalize the shopper's box. Takes NO input: it reads the box card itself, puts exactly those items in the shopper's Boxly cart and places the order. The Boxly agent then fills each store's real cart and checks out to our San Diego warehouse live in the chat (the card shows each store's browser and its real total), and the invoice with a Pagar button appears in that same card when every total is verified. Call it when the shopper finalizes (\"finaliza\", \"eso es todo\", \"crea mi pedido\"). ",
         inputSchema: z.object({}),
         execute: async () => {
           if (!token) return authedNote
@@ -1988,14 +1965,6 @@ export default defineEventHandler(async (event) => {
           const cartNow = await callApi(conversationId ? `/cart?conversation_id=${conversationId}` : '/cart', { token })
           const fin = await callApi('/cart/finalize', { method: 'POST', token, body: conversationId ? { conversation_id: conversationId } : {} })
           if (fin?.ok === false || !fin?.purchase_request_id) return stop('finalize_failed', 'the order could not be placed. Say ONE short line that it failed and to tap Finalizar again in a moment.')
-          // THE TEAM FLOW (the API said so: no store quote was started): the request waits for the personal-shopping team
-          if (fin.order_flow === 'team') return {
-            ok: true,
-            purchase_request_id: fin.purchase_request_id,
-            request_number: fin.request_number ?? null,
-            order_flow: 'team',
-            note: `DONE — the box was SENT to Boxly's personal-shopping team as request ${fin.request_number || ''} (the order card is on screen with it). Nothing was bought or charged: a person reviews it, adds the real shipping, taxes and Boxly's commission, and contacts the shopper by WhatsApp with the final total and the Stripe payment link (they also get a confirmation email now). Say ONE short line in Spanish, like: "¡Listo! 🙌 Recibimos tu solicitud. Nuestro equipo de compras la revisa y te escribe por WhatsApp con el total final (envío e impuestos incluidos) y tu link de pago." Never promise a live checkout, a video or an automatic invoice, and never invent the number.`,
-          }
           // every store the order holds (the cart), not only the stores on the last card
           const stores = [...new Set([...(Array.isArray(cartNow?.items) ? cartNow.items : []), ...wanted].map((w: any) => w.store_name || w.store_id))]
           // eBay is priced through its API (2026-10-12): no live browser to watch — its totals come in seconds
