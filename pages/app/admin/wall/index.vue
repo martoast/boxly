@@ -86,6 +86,7 @@
 
 <script setup>
 import CitiesMap from "~/components/admin/CitiesMap.vue";
+import { visibleInterval } from "~/utils/sharedPoll";
 import { ArrowsPointingOutIcon, ArrowsPointingInIcon, XMarkIcon } from "@heroicons/vue/24/outline";
 
 definePageMeta({
@@ -204,11 +205,11 @@ const setRange = (r) => { range.value = r; fetchAll(); };
 let timer = null;
 onMounted(() => {
   fetchAll();
-  timer = setInterval(fetchAll, 60000); // keep the wall live
+  timer = visibleInterval(fetchAll, 60000); // keep the wall live; nothing while the tab is hidden, once on coming back
   document.addEventListener("fullscreenchange", onFsChange);
 });
 onBeforeUnmount(() => {
-  if (timer) clearInterval(timer);
+  if (timer) timer();
   document.removeEventListener("fullscreenchange", onFsChange);
 });
 </script>

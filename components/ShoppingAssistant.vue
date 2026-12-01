@@ -663,6 +663,7 @@ import { cartPayloadFromChatProduct, variantsText, titleForColour } from '../uti
 import { pickedColourImage } from '../utils/pickerLogic'
 import { withLiveRows, newLiveResultMessages } from '../utils/liveGallery'
 import { nextHelpState, preopenUrl, parseSessionStateResponse } from '../utils/liveShopping'
+import { shouldShowLive, nextLive } from '../utils/liveShown'
 import { PICKER_PART } from '../utils/typedPick'
 import { notExactly, iphoneNotListed } from '../utils/exactMatch'
 
@@ -722,8 +723,12 @@ const liveMode = computed(() => {
 const isDesktop = ref(false)
 let desktopQuery = null
 const onDesktopChange = () => { isDesktop.value = !!desktopQuery?.matches }
-watch(() => boxlyCart.cart.value?.live_sessions?.[0] || null, (s) => {
-  if (s && s.id !== liveShown.value?.id) liveShown.value = s
+// By id, not by object: each cart poll returns a new object, and a browser this page saw end is never put back
+// (utils/liveShown.ts: the remount loop that re-read the session and minted a ticket every few seconds).
+const endedLiveIds = new Set()
+watch(() => boxlyCart.cart.value?.live_sessions?.[0]?.id ?? null, () => {
+  const s = boxlyCart.cart.value?.live_sessions?.[0] || null
+  if (shouldShowLive(s, liveShown.value?.id, endedLiveIds)) liveShown.value = s
 })
 let liveEndTimer = null
 // THE CHECKOUT IS SHOWN LIVE AGAIN (Alex 2026-10-07: "super important wow factor — customers want to be watching it as their cart is
@@ -732,7 +737,7 @@ let liveEndTimer = null
 const checkoutLive = ref(null)
 function onCheckoutLive(s) {
   checkoutLive.value = s
-  if (s && s.id !== liveShown.value?.id) { clearTimeout(liveEndTimer); liveShown.value = s }
+  if (shouldShowLive(s, liveShown.value?.id, endedLiveIds)) { clearTimeout(liveEndTimer); liveShown.value = s }
 }
 // A store finished its checkout: one local assistant line (no model), never twice for the same order + store.
 const storeDoneSeen = new Set()
@@ -850,6 +855,7 @@ function onLiveControl(controller, reason = null, occurredAt = null) {
 function onLiveEnded() {
   liveHelp.value = 'none'
   const ended = liveShown.value
+  if (ended?.id != null) endedLiveIds.add(ended.id)
   if (ended && galleryLiveIds.has(ended.id)) {
     galleryLiveIds.delete(ended.id)
     // A SEARCH browser is done once its results are in the chat (Alex 2026-10-01: the card "is just redundant and takes
@@ -857,7 +863,7 @@ function onLiveEnded() {
     // its place. Cart and checkout cards go too, below.
     fetchLiveGallery(ended.id).finally(() => {
       if (liveShown.value?.id !== ended.id) return
-      const next = [checkoutLive.value, boxlyCart.cart.value?.live_sessions?.[0]].find((s) => s && s.id !== ended.id) || null
+      const next = nextLive([checkoutLive.value, boxlyCart.cart.value?.live_sessions?.[0]], ended.id, endedLiveIds)
       liveShown.value = next
       if (!next) liveOpen.value = false
     })
@@ -871,7 +877,7 @@ function onLiveEnded() {
     // work is the point; after that the chat's own message says it is done, and browsers are too scarce to hold
     // open). The next store's session takes its place, if any.
     if (liveShown.value?.id !== ended?.id) return
-    const next = [checkoutLive.value, boxlyCart.cart.value?.live_sessions?.[0]].find((s) => s && s.id !== ended?.id) || null
+    const next = nextLive([checkoutLive.value, boxlyCart.cart.value?.live_sessions?.[0]], ended?.id, endedLiveIds)
     liveShown.value = next
     if (!next) liveOpen.value = false
   }, 1500)

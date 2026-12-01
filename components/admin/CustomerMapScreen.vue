@@ -78,6 +78,7 @@
 
 <script setup>
 import CitiesMap from '~/components/admin/CitiesMap.vue'
+import { visibleInterval } from '~/utils/sharedPoll'
 import { ArrowsPointingOutIcon, ArrowsPointingInIcon, ArrowLeftIcon } from '@heroicons/vue/24/outline'
 
 /**
@@ -131,11 +132,11 @@ const fetchMap = async () => {
 let timer = null
 onMounted(() => {
   fetchMap()
-  timer = setInterval(fetchMap, 120000)
+  timer = visibleInterval(fetchMap, 120000) // nothing while the tab is hidden, once on coming back
   document.addEventListener('fullscreenchange', onFsChange)
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
+  timer?.()
   document.removeEventListener('fullscreenchange', onFsChange)
 })
 </script>

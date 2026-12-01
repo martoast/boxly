@@ -160,23 +160,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { formatCents, quoteStepLabel, quoteInFlight, quoteTerminal, storeStateLabel, nextStoreName, storeDoneMessage, dropReason, summaryRows, summaryLineDetail, summaryTotal, lineUnavailable, type StoreQuote, type CheckoutSummary } from '~/utils/storeQuotes'
 
 // "Ver en vivo" is back (Alex 2026-10-07): it reopens the checkout video if the shopper closed it.
 const props = withDefaults(defineProps<{ purchaseRequestId: number, requestNumber?: string | null, liveVideo?: boolean, part?: 'all' | 'progress' | 'invoice' }>(), { liveVideo: true, part: 'all' })
 const emit = defineEmits<{ (e: 'watch', session: any): void, (e: 'live', session: any): void, (e: 'store-done', done: { store_id: string, text: string }): void, (e: 'invoice-ready', ready: { kind: 'invoice' | 'manual' }): void }>()
 
-const { $customFetch } = useNuxtApp() as any
-const request = ref<any>(null)
-const loadError = ref(false)
-// Once every store settled, the invoice follows within seconds (Stripe); a request still unquoted after ~1 min
-// went to the team's manual quote.
-const settledPolls = ref(0)
-const SETTLED_POLLS = 8
-let errors = 0
-let timer: any = null
-let stopped = false
+// ONE poller per purchase request, shared by its cards ('progress' and 'invoice' used to poll it twice, every 4 s each):
+// composables/usePurchaseRequest.ts. Once every store settled, the invoice follows within seconds (Stripe); a request still
+// unquoted after ~1 min went to the team's manual quote (invoiceWaitOver).
+const { request, loadError, invoiceWaitOver } = usePurchaseRequest(props.purchaseRequestId, () => { announceDone(); announceInvoice() })
 
 const quotes = computed<StoreQuote[]>(() => request.value?.store_quotes ?? [])
 const summary = computed<CheckoutSummary | null>(() => request.value?.checkout_summary ?? null)
@@ -189,7 +183,7 @@ const working = computed(() => !request.value || (status.value === 'pending_revi
 const invoiceReady = computed(() => status.value === 'quoted' && !!request.value?.payment_link)
 const paid = computed(() => ['paid', 'purchased'].includes(status.value))
 const settledWithoutInvoice = computed(() => status.value === 'pending_review' && quotes.value.length > 0 && !quotes.value.some(quoteInFlight))
-const waitingInvoice = computed(() => settledPolls.value < SETTLED_POLLS)
+const waitingInvoice = computed(() => !invoiceWaitOver.value)
 const totalUsd = computed(() => {
   const n = Number(request.value?.total_amount)
   return Number.isFinite(n) && n > 0 ? `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD` : ''
@@ -238,25 +232,9 @@ function announceInvoice() {
 }
 watch(() => running.value?.live_session_id ?? null, () => emit('live', running.value ? sessionOf(running.value) : null))
 
-async function load() {
-  try {
-    const r = await $customFetch(`/purchase-requests/${props.purchaseRequestId}`)
-    request.value = r?.data ?? r
-    loadError.value = false
-    errors = 0
-    announceDone()
-  } catch { errors++; loadError.value = !request.value }
-  if (stopped || errors >= 5) return
-  if (settledWithoutInvoice.value) settledPolls.value++
-  announceInvoice()
-  // Poll while the agent works, then a little longer for the invoice (it goes out right after the last store settles).
-  const more = !request.value || working.value || (settledWithoutInvoice.value && waitingInvoice.value)
-  if (more) timer = setTimeout(load, working.value ? 4000 : 8000)
-}
 // The steps move with the clock while a store runs.
 const now = ref(Date.now())
 const clock = setInterval(() => { if (working.value) now.value = Date.now() }, 4000)
 onBeforeUnmount(() => clearInterval(clock))
-onMounted(load)
-onBeforeUnmount(() => { stopped = true; clearTimeout(timer); if (running.value) emit('live', null) })
+onBeforeUnmount(() => { if (running.value) emit('live', null) })
 </script>
