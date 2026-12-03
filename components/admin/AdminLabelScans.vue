@@ -71,6 +71,10 @@
         <ul v-if="failed.length" class="mt-3 space-y-1 text-xs text-red-600">
           <li v-for="item in failed" :key="item.id" class="truncate">{{ item.name }} — {{ item.error }}</li>
         </ul>
+        <!-- weak signal: these are still being sent (kept on the phone until the API has them) -->
+        <ul v-if="retrying.length" class="mt-2 space-y-1 text-xs text-amber-600">
+          <li v-for="item in retrying" :key="item.id" class="truncate">{{ item.name }} — {{ item.error }}</li>
+        </ul>
       </div>
 
       <!-- At a glance: today / this week / this month / this year — tap one to open it below -->
@@ -268,6 +272,7 @@
 
 <script setup>
 import { prepareLabelPhoto, blobToDataUrl } from '~/utils/labelPhoto'
+import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
 import { trackingsFrom } from '~/utils/labelTracking'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
@@ -289,6 +294,7 @@ const t = computed(() => (isEmployee.value
       finished: 'Done',
       failedCount: 'failed',
       retry: 'Retry failed',
+      retrying: 'Weak signal, sending again',
       dismiss: 'Hide',
       searchPlaceholder: 'Search by name or tracking number...',
       onlyCheck: 'Only to check',
@@ -327,6 +333,7 @@ const t = computed(() => (isEmployee.value
       finished: 'Listo',
       failedCount: 'con error',
       retry: 'Reintentar fallidas',
+      retrying: 'Señal débil, reenviando',
       dismiss: 'Ocultar',
       searchPlaceholder: 'Buscar por nombre o número de guía...',
       onlyCheck: 'Solo por revisar',
@@ -644,9 +651,10 @@ let batch = ''
 // Each photo keeps the warehouse picked when it was taken, so switching mid-upload never relabels it.
 const queueLocation = () => (isEmployee.value ? null : scanLocation.value)
 
-const busy = computed(() => queue.value.some((i) => i.status === 'waiting' || i.status === 'working'))
+const busy = computed(() => queue.value.some((i) => i.status === 'waiting' || i.status === 'working' || i.status === 'uploading'))
 const doneCount = computed(() => queue.value.filter((i) => ['done', 'retake', 'duplicate'].includes(i.status)).length)
 const failed = computed(() => queue.value.filter((i) => i.status === 'failed'))
+const retrying = computed(() => queue.value.filter((i) => i.status === 'uploading' && i.error))
 
 /** The name read failed (network, model): keep what the barcodes alone give, flagged for a person. */
 const fromBarcodesOnly = (barcodes) => {
@@ -663,6 +671,8 @@ const fromBarcodesOnly = (barcodes) => {
 }
 
 const processOne = async (item) => {
+  // read once, saved on the phone, only the upload left (a retry, or a label the outbox kept from before a reload)
+  if (item.packed) { startUpload(item, []); return }
   item.status = 'working'
   let claimed = []
   try {
@@ -683,6 +693,7 @@ const processOne = async (item) => {
       item.issue = issue
       item.status = 'retake'
       item.prepared = null
+      if (item.outboxKey) outboxDelete(item.outboxKey) // retaken: this shot is not kept
       return
     }
     // The same package shot twice: every tracking number on it is already saved, or claimed by a shot read just
@@ -694,32 +705,66 @@ const processOne = async (item) => {
       item.result = { name: packages[0]?.recipient_name || '—', tracking: packages[0].tracking_number, needs_check: false }
       item.status = 'duplicate'
       item.prepared = null
+      if (item.outboxKey) outboxDelete(item.outboxKey)
       return
     }
     claimed = keys
     keys.forEach((k) => claimedTracking.add(k)) // claimed before the upload awaits, so a shot read meanwhile sees it
-    const form = new FormData()
-    form.append('image', image, 'label.jpg')
-    form.append('batch', batch)
-    form.append('packages', JSON.stringify(packages))
-    if (item.location) form.append('location', item.location)
-    const res = await $customFetch(`${apiNs.value}/label-scans`, { method: 'POST', body: form })
-    const rows = res.data || []
-    // the API returns a box this warehouse already has as its existing row (duplicate: true) instead of saving it again
-    const added = rows.filter((r) => !r.duplicate)
-    if (added.length && (!period.value || period.value.to >= today.value)) scans.value = [...added.slice().reverse(), ...scans.value]
-    if (added.length) refreshStatsSoon()
-    item.result = { name: rows[0]?.recipient_name || '—', tracking: rows[0]?.tracking_number || '', needs_check: added.some((r) => r.needs_check) }
-    item.status = added.length ? 'done' : 'duplicate'
+    item.packed = { image, packages, batch, location: item.location || null }
     item.file = null
     item.prepared = null
+    startUpload(item, claimed)
+    claimed = [] // the upload releases them when it is done
   } catch (e) {
     item.status = 'failed'
     item.error = e?.data?.message || e?.message || String(e)
   } finally {
-    // in flight only: once saved the row is in the list (and the API refuses a second copy); a failed one can be retried
     claimed.forEach((k) => claimedTracking.delete(k))
   }
+}
+
+// THE UPLOAD, ON ITS OWN (utils/labelUploadOutbox.ts): kept on the phone (outbox) until the API has it, at most UPLOAD_PARALLEL at
+// once, sent again when the network drops it — while the next photos are already being read. A failure after every retry stays in
+// the outbox: "Reintentar fallidas", the connection coming back, or opening the page again sends it.
+const uploadLimit = createLimiter(UPLOAD_PARALLEL)
+// what the outbox keeps: PLAIN copies (IndexedDB cannot store Vue's reactive proxies — every put failed silently until 2026-12-02)
+const outboxEntry = (key, image, batchId, location, { packages = null, barcodes = null } = {}) => ({
+  key, image: toRaw(image), batch: batchId, location: location || null, ns: apiNs.value, at: Date.now(),
+  packages: packages ? JSON.parse(JSON.stringify(packages)) : null, barcodes: barcodes ? JSON.parse(JSON.stringify(barcodes)) : null,
+})
+const startUpload = (item, claimed) => {
+  item.status = 'uploading'
+  item.error = ''
+  const p = item.packed
+  if (!item.outboxKey) item.outboxKey = `${p.batch}|${item.id}|${Date.now()}`
+  ;(async () => {
+    try {
+      await outboxPut(outboxEntry(item.outboxKey, p.image, p.batch, p.location, { packages: p.packages }))
+      const res = await uploadLimit(() => withRetry(() => {
+        const form = new FormData()
+        form.append('image', p.image, 'label.jpg')
+        form.append('batch', p.batch)
+        form.append('packages', JSON.stringify(p.packages))
+        if (p.location) form.append('location', p.location)
+        return $customFetch(`${apiNs.value}/label-scans`, { method: 'POST', body: form })
+      }, { onRetry: (n) => { item.error = `${t.value.retrying} (${n}/${RETRY_DELAYS_MS.length})` } }))
+      await outboxDelete(item.outboxKey)
+      const rows = res.data || []
+      // the API returns a box this warehouse already has as its existing row (duplicate: true) instead of saving it again
+      const added = rows.filter((r) => !r.duplicate)
+      if (added.length && (!period.value || period.value.to >= today.value)) scans.value = [...added.slice().reverse(), ...scans.value]
+      if (added.length) refreshStatsSoon()
+      item.result = { name: rows[0]?.recipient_name || '—', tracking: rows[0]?.tracking_number || '', needs_check: added.some((r) => r.needs_check) }
+      item.status = added.length ? 'done' : 'duplicate'
+      item.error = ''
+      item.packed = null
+    } catch (e) {
+      item.status = 'failed'
+      item.error = e?.data?.message || e?.message || String(e)
+    } finally {
+      claimed.forEach((k) => claimedTracking.delete(k))
+    }
+  })()
 }
 
 let workers = 0
@@ -765,7 +810,10 @@ const openScanner = () => { // one batch per scanning session; finished rows fro
 }
 
 const onCapture = ({ barcodes, image, label }) => {
-  queue.value.push(reactive({ id: nextId++, name: label || '…', file: null, prepared: { barcodes, image }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null }))
+  const id = nextId++
+  const outboxKey = `${batch}|${id}|${Date.now()}`
+  outboxPut(outboxEntry(outboxKey, image, batch, queueLocation(), { barcodes })) // a camera shot exists nowhere else
+  queue.value.push(reactive({ id, outboxKey, name: label || '…', file: null, prepared: { barcodes, image }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null }))
   run()
 }
 
@@ -773,13 +821,24 @@ const retryFailed = () => {
   for (const item of failed.value) { item.status = 'waiting'; item.error = '' }
   run()
 }
+// labels read before a reload / a closed tab that never reached the API: sent now (this account's own API namespace only)
+const restoreOutbox = async () => {
+  const known = new Set(queue.value.map((i) => i.outboxKey).filter(Boolean))
+  const left = (await outboxList()).filter((e) => e.ns === apiNs.value && !known.has(e.key))
+  if (!left.length) return
+  queue.value.push(...left.map((e) => reactive({ id: nextId++, name: e.packages?.[0]?.tracking_number || '…', file: null, outboxKey: e.key,
+    prepared: e.packages ? null : { barcodes: e.barcodes || [], image: e.image },
+    packed: e.packages ? { image: e.image, packages: e.packages, batch: e.batch, location: e.location } : null, location: e.location, status: 'waiting', error: '', result: null })))
+  run()
+}
+const onOnline = () => { if (failed.value.length) retryFailed() }
 
 const beforeUnload = (e) => {
   if (!busy.value) return
   e.preventDefault()
   e.returnValue = ''
 }
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
+onMounted(() => { window.addEventListener('beforeunload', beforeUnload); window.addEventListener('online', onOnline); restoreOutbox() })
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('online', onOnline) })
 onBeforeRouteLeave(() => (busy.value ? confirm(t.value.leaveWarning) : true))
 </script>

@@ -1,3 +1,26 @@
+# Label scans that survive a slow warehouse connection (Alex 2026-12-02)
+
+Erick scanned fast in San Diego (admin, camera) on a weak signal: 16 of 24 uploads failed with "[POST] …/admin/label-scans:
+<no response>". The API was healthy (no restarts, CPU 14%, memory 52%) and never received them: the phone dropped them. Nothing
+retried, so those packages were missing (all 10 trackings in his screenshot: not saved).
+
+## Plan
+- [x] utils/labelUploadOutbox.ts: createLimiter (2 uploads at once instead of 6 on one weak uplink), withRetry (no response /
+      5xx / 408 / 429 → again after ~3 s, 10 s, 30 s, then every minute ~12 min, jittered; 422 is not retried), and an
+      IndexedDB outbox so a label is kept on the phone until the API has it.
+- [x] AdminLabelScans.vue: reading stays 6-parallel; each upload runs on its own (status 'uploading'), so a retrying upload
+      never stalls the next reads. Camera shots go into the outbox the moment they are taken; a read label is kept with its
+      packages; done/duplicate/retake removes it. On page open and when the connection comes back, what is left is sent.
+      Amber "Señal débil, reenviando (n/13)" while retrying.
+- [x] Tests: utils/labelUploadOutbox.test.mjs; local build against a fake API that drops every 2nd upload with no response:
+      20 photos at once → 20 saved (19 drops); page reloaded mid-upload → all 20 saved, outbox empty.
+
+## Review
+- Safe to resend: the API answers a box this warehouse already has with its existing row (duplicate).
+- IndexedDB needs plain copies (Vue reactive proxies made every put fail silently — found by the reload test).
+- Photos picked from the gallery but not yet read when the tab dies are not kept (they are still in the phone's gallery);
+  camera shots are kept from the moment they are taken.
+
 # Team-quoted orders: the AI search builds the box, the team sends the invoice (Alex 2026-11-30)
 
 Alex: shoppers aren't used to the fully automated checkout; they should search, build the Boxly box, and send it. That box
