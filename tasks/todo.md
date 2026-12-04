@@ -1,3 +1,17 @@
+# Admin: picking a box size fills its dimensions (Alex 2026-12-04)
+
+"Super annoying how it makes you add the box size manually." The box products (GET /products) already carry max_length /
+max_width / max_height (cm).
+
+## Plan
+- [x] utils/boxDims.ts: product → {length, width, height} (null without dimensions) + test.
+- [x] AdminOrderModalConsolidate.vue: each box row's size select @change fills that row's L/W/H.
+- [x] orders/[id]/edit.vue "Agregar caja" modal: the size select @change fills newBox L/W/H.
+
+## Review
+- Weight is left alone (the package's real weight). Changing the size refills L/W/H; they stay editable.
+- Extended Small/Medium/Large and Jumbo have no dimensions in Stripe → nothing filled until they get max_length/width/height.
+
 # Label scans that survive a slow warehouse connection (Alex 2026-12-02)
 
 Erick scanned fast in San Diego (admin, camera) on a weak signal: 16 of 24 uploads failed with "[POST] …/admin/label-scans:

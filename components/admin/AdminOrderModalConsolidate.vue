@@ -122,6 +122,7 @@
                         <div class="flex-1">
                           <select
                             v-model="box.stripe_price_id"
+                            @change="fillDims(box)"
                             class="w-full border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 text-sm"
                           >
                             <option value="" disabled>{{ t.selectBoxSize }}</option>
@@ -382,6 +383,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { boxDims } from '~/utils/boxDims'
 import {
   Dialog,
   DialogPanel,
@@ -515,6 +517,12 @@ const isValid = computed(() => {
 
 const addBox = () => {
   form.value.boxes.push(blankBox())
+}
+
+// Picking a size fills its length, width and height (the Stripe product's dimensions); weight stays the real one
+const fillDims = (box) => {
+  const d = boxDims(shippingProducts.value.find(p => p.price_id === box.stripe_price_id))
+  if (d) Object.assign(box, d)
 }
 
 const removeBox = (index) => {

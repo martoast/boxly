@@ -1450,6 +1450,7 @@
               </label>
               <select
                 v-model="newBox.stripe_price_id"
+                @change="fillNewBoxDims"
                 class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 text-sm"
               >
                 <option value="" disabled>{{ t.selectBoxSize }}</option>
@@ -1577,6 +1578,7 @@
 </template>
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from "vue";
+import { boxDims } from "~/utils/boxDims";
 import {
   Dialog,
   DialogPanel,
@@ -1604,6 +1606,11 @@ const originalData = ref(null);
 const products = ref([]);
 const showAddBoxModal = ref(false);
 const newBox = ref({ stripe_price_id: "", guia_number: "", gia_file: null, length: null, width: null, height: null, weight: null });
+// Picking a size fills its length, width and height (the Stripe product's dimensions); weight stays the real one
+const fillNewBoxDims = () => {
+  const d = boxDims(findProductByPriceId(newBox.value.stripe_price_id));
+  if (d) Object.assign(newBox.value, d);
+};
 const useSimpleAddress = ref(false);
 const isInitialLoad = ref(true);
 
