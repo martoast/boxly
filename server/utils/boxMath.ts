@@ -218,6 +218,10 @@ const RE_FREIGHT_ACCESSORY = /\b(?:float|floatie|lounger|flotador|noodle|cover|f
 // inside another word; a suffix-only \b (coats?\b) still lets raincoat through.
 const RE_OVERSIZE_LONG = /guitar|guitarra|\bbass guitar|skateboard|patineta|longboard|\bskate\b|snowboard|surfboard|tabla de surf|golf club|palos de golf|hockey stick|fishing rod|ca[nñ]a de pescar|violonc|\bcello\b|keyboard piano|\bpiano\b|handlebar|manubrio|bike frame|cuadro de bici|bicycle frame|\bfork(?:s)? (?:bike|bicycle|bmx)|seatpost|\btijas?\b|\bskis?\b|\besqu[ií]e?s?\b|baseball bat|bate de b[eé]isbol|paddle ?board|\bremos?\b/i
 const RE_SHOES = /\bshoes?\b|sneaker|\btenis\b|\bboots?\b|\bbotas?\b|cleats?\b|\bsandal|\bheels?\b|loafer|zapat/i
+// A JAR CANDLE IS A GLASS JAR OF WAX (~1,100-1,500 cm3, ~0.75 kg): rigid_medium, like a tumbler. Decided by the NAME, never the
+// model (live 2026-12-06, #1849: the model called the same Bath & Body Works 3-wick candles "Frágil" on one turn and "Pequeño" on
+// the next, so the box swung from Mediana 80% to Chica 7% and back; "Frágil" also counted every candle as 2 kg).
+const RE_CANDLE = /\bcandles?\b|\bvelas?\b|\bveladoras?\b/i
 const RE_FRAGILE = /\blamps?\b|l[aá]mpara|\bglass|vidrio|\bvases?\b|florero|mirror|espejo|\bframes?\b|cuadro|ceramic|porcelain|\bdecor/i
 const RE_TOILETRY = /\bwipes?\b|towelettes?|toallitas|cleansing cloths|shampoo|champ[uú]|conditioner|acondicionador|body wash|gel de ducha|jab[oó]n l[ií]quido|deodorant|desodorante|antitranspirante|diapers?|pa[nñ]ales|toallas femeninas|cotton rounds?|cotton pads?|discos de algod[oó]n|micellar|micelar|sunscreen|bloqueador solar|protector solar|body lotion|loci[oó]n corporal|crema corporal|hand soap|refill|repuesto/i
 const RE_RIGID_SMALL = /saniti|\bmist\b|antibac|perfume|parfum|cologne|fragran|skincare|serum|lipstick|\bgloss\b|lip balm|b[aá]lsamo labial|labial|mascara|cosmetic|maquillaje|\bcreams?\b|crema|lotion|loci[oó]n|\bcards?\b|cartas|pok[eé]mon|wallet|cartera|\bwatch(?:es)?\b|jewel|\bjoyas?\b|joyer[ií]a|\bring\b|anillo|necklace|\bcollar\b|earring|\baretes?\b|sunglass|lentes|\bcase\b|funda|charger|cargador|earbuds|airpods|keychain|llavero/i
@@ -234,6 +238,7 @@ export function archetypeFromName(name: string): string | null {
   // is also a frame. The biggest classification has to win.
   if ((RE_OVERSIZE_FREIGHT.test(t) || RE_BIG_TV.test(t)) && !RE_FREIGHT_ACCESSORY.test(t)) return 'oversize_freight'
   if (RE_OVERSIZE_LONG.test(t)) return 'oversize_long'
+  if (RE_CANDLE.test(t)) return 'rigid_medium'
   if (RE_SHOES.test(t)) return 'shoes'
   if (RE_FRAGILE.test(t)) return 'fragile'
   if (RE_TOILETRY.test(t)) return 'toiletry'
@@ -257,6 +262,7 @@ export function archetypeFromName(name: string): string | null {
 export function archetypeOf(name: string, type?: string | null): string | null {
   const byName = archetypeFromName(name || '')
   if (byName === 'oversize_freight') return byName
+  if (RE_CANDLE.test(name || '') && byName === 'rigid_medium') return byName // the same candle, the same size, every turn
   return (type && ARCHETYPE_VOL[type] !== undefined) ? type : byName
 }
 

@@ -183,4 +183,9 @@ ok('sneakers are still shoes', archetypeFromName('Nike Pegasus 41 Running Shoes'
 ok('ten tees still fit a Chica', ship(Array(10).fill('Puma Graphic Tee')).label === 'Chica');
 ok('a model-supplied type still wins for ordinary items', archetypeOf('Mystery Thing', 'flat_soft') === 'flat_soft');
 
+// THE SAME CANDLE IS THE SAME SIZE EVERY TURN (2026-12-06, #1849: "Frágil" one turn, "Pequeño" the next, the box swung Mediana 80% → Chica 7%)
+for (const t of ['fragile', 'rigid_small', 'medium_soft', null]) ok(`a 3-wick candle is rigid_medium whatever the model says (${t})`, archetypeOf('Mahogany Teakwood Intense 3-Wick Candle', t) === 'rigid_medium')
+ok('a Spanish "vela" too', archetypeOf('Vela aromática de 3 mechas', 'fragile') === 'rigid_medium')
+ok('a candle is 0.8 kg and 0.25 units, not fragile\'s 2 kg / 2 units', itemKg('Winter Candy Apple 3-Wick Candle', 'fragile') === 0.8 && itemUnits('Winter Candy Apple 3-Wick Candle', 'fragile') === 0.25)
+ok('a lamp is still fragile', archetypeOf('Table Lamp', null) === 'fragile')
 console.log(`\n${pass} checks passed`);
