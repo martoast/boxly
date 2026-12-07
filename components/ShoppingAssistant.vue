@@ -1683,6 +1683,10 @@ function noResultsText(m, part) {
   const why = galleryEndReason(ask)
   if (why === 'store_blocked') return `${where0} no nos dejó buscar en este momento (la tienda bloqueó la visita). ¿Busco en otra tienda o lo intento de nuevo en un rato?`
   if (why) return `La búsqueda en ${where0} no terminó bien. ¿Lo intento de nuevo o busco en otra tienda?`
+  // A "VER MÁS" THAT FOUND NOTHING NEW is not "no promotions" (live Target 2026-12-07, #1856: its deals page gives us 6; the second batch
+  // was empty and the shopper read "No encontré promociones en Target"): everything found is already on screen
+  const asked = [...(list.slice(0, Math.max(0, list.indexOf(m))).reverse().find((x) => x?.role === 'user')?.parts || [])].map((p) => p?.text || '').join(' ')
+  if (/^\s*Ver más:/i.test(asked)) return `Ya te mostré todo lo que encontré en ${where0} para esto. ¿Busco en otra tienda o algo más específico?`
   // only the limits the server applied (never the model's raw input)
   const f = ask?.output?.filters || {}
   if (!f.brand && !f.max_price && !f.on_sale) return generic
