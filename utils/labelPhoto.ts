@@ -66,6 +66,8 @@ export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes:
   }
 }
 
+// 1600 px stays (the name read needs it), but quality 0.70, not 0.85: a third of the bytes (376 → 123 KB on real labels) with the
+// same name reads (25/40 both, 2026-12-08). The warehouse uplink is the slow part: ~10 s → ~3 s per read on a weak signal.
 function jpeg(bmp: ImageBitmap, longSide = 1600): Promise<Blob> {
   const s = Math.min(1, longSide / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
@@ -75,7 +77,7 @@ function jpeg(bmp: ImageBitmap, longSide = 1600): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => {
     canvas.width = canvas.height = 0
     if (b) resolve(b); else reject(new Error('jpeg_failed'))
-  }, 'image/jpeg', 0.85))
+  }, 'image/jpeg', 0.7))
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

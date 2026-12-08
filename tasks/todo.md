@@ -1,3 +1,12 @@
+# Label scans: smaller photo upload (2026-12-08, Alex: scanning is slow on the warehouse signal)
+
+## Plan
+- [x] utils/labelPhoto.ts: the scan JPEG stays 1600 px (name accuracy needs it) at quality 0.70 instead of 0.85.
+
+## Review
+- Measured on 40 hand-checked label photos: same AI name reads (25/40 exact both), 376 → 123 KB per photo. The read
+  upload (base64) goes ~500 → ~165 KB; the stored photo shrinks the same. Next: read on the phone (plan with Neon).
+
 # Label scans: tracking numbers lost to unknown barcode formats (2026-12-08)
 
 Alex asked to improve label scanning (with Neon: own reader later, measured first). Step 1, the cheap fix found in the data:
