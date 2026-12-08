@@ -40,7 +40,30 @@ export function trackingFrom(raw: string): Tracking | null {
   if (/^TBA\d{9,}$/i.test(s)) return { tracking: s.toUpperCase(), carrier: 'amazon' }
   if (/^TF\d{5}(\d{13})$/.test(s)) return { tracking: s.slice(-13), carrier: 'tforce' } // the label prints only the last 13 digits
   if (/^[A-Z]\d{14}$/.test(s)) return { tracking: s, carrier: 'ontrac' }
+  // seen on real labels 2026-12-08 (70 scans had the barcode and lost the number to an unknown format)
+  if (/^1\d{33}$/.test(s)) return { tracking: s.slice(-12), carrier: 'fedex' } // FedEx Express 34-digit: ends with the TRK# (12 digits)
+  if (/^(?=.*[a-f])(?=.*\d)[0-9a-f]{17}$/i.test(s)) return { tracking: s.toLowerCase(), carrier: 'veho' } // printed lowercase, as is
+  if (/^DD[0-9A-Z]{15}$/.test(s)) return { tracking: s, carrier: 'dashlink' } // DFYNE / Radial labels, last mile DashLink
+  if (/^GFUS\d{14}$/.test(s)) return { tracking: s, carrier: 'gofo' }
+  if (/^JT\d{13,16}$/.test(s)) return { tracking: s, carrier: 'jt' } // J&T
+  if (/^JJD\d{16,20}$/.test(s)) return { tracking: s, carrier: 'dhl' } // DHL eCommerce
+  if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(s)) return { tracking: s, carrier: 'intl_post' } // UPU S10: LT147748213SG (Singapore Post)
   return null
+}
+
+/**
+ * A carrier we have no pattern for yet: the decoded barcode that IS the number the model read printed under it (a near
+ * read, its typos forgiven) — so the exact barcode is kept instead of the model's guess. Never a ZIP / SSCC / short code.
+ */
+export function barcodeForPrinted(printed: string | null | undefined, raws: string[]): Tracking | null {
+  let best: { s: string; d: number } | null = null
+  for (const raw of raws) {
+    const s = String(raw || '').replace(/<GS>/g, GS).trim()
+    if (!/^[0-9A-Za-z_-]{10,40}$/.test(s) || /^00\d{18}$/.test(s) || /^420\d{5}/.test(s)) continue
+    const d = readDistance(printed, s)
+    if (d < 0.35 && (!best || d < best.d)) best = { s, d }
+  }
+  return best ? { tracking: best.s, carrier: '' } : null
 }
 
 /** Every distinct tracking number among a photo's decoded barcodes (a name from a 2D code is kept). */

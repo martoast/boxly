@@ -1,3 +1,21 @@
+# Label scans: tracking numbers lost to unknown barcode formats (2026-12-08)
+
+Alex asked to improve label scanning (with Neon: own reader later, measured first). Step 1, the cheap fix found in the data:
+70 of 1,258 scans decoded the barcode but our parser didn't know its format, so the AI's printed read (often wrong) was used.
+
+## Plan
+- [x] utils/labelTracking.ts: patterns seen on real labels — FedEx Express 34-digit (last 12 = TRK#), Veho (17 hex),
+      DashLink (DD+15, DFYNE/Radial), GOFO (GFUS+14), J&T (JT+digits), DHL eCommerce (JJD…), UPU S10 international post.
+- [x] barcodeForPrinted(): an unknown carrier's barcode that matches the printed read is kept exactly (future carriers).
+- [x] server/utils/labelRead.ts: use it before the printed read; a barcode number is exempt from the blurry/glare check.
+- [x] Tests (labelTracking.test.mjs) + replay on all 1,258 real rows.
+
+## Review
+- 70 lost → 54 recovered (53 patterns + 1 fallback); the other 16 never decoded the main barcode (a decoding problem, next step).
+- Replay on rows that already had a number: 1,025 same, 18 changed — all corrections (AI misreads replaced by the exact
+  barcode; row 98 had picked another package's USPS label in the background).
+- No API change: carrier is a free string (max 40).
+
 # Admin: picking a box size fills its dimensions (Alex 2026-12-04)
 
 "Super annoying how it makes you add the box size manually." The box products (GET /products) already carry max_length /

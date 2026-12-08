@@ -1,4 +1,4 @@
-import { assignTracking, trackingFrom, type Tracking } from '../../utils/labelTracking'
+import { assignTracking, barcodeForPrinted, trackingFrom, type Tracking } from '../../utils/labelTracking'
 
 /**
  * One shipping-label photo → the package(s) on it. The vision model reads the
@@ -112,8 +112,11 @@ export async function readLabelPhoto(imageDataUrl: string, codes: Tracking[], ra
     const name = l?.name || pick?.name || null
     // The printed number, validated by the same carrier patterns the barcodes use
     // (so "9400 0000 0000…" style garbage or a random string never becomes a tracking).
-    const printed = !pick && l?.tracking ? printedTracking(l.tracking, l.confidence) : null
-    const track = pick || printed
+    // An unknown carrier's barcode that matches the printed read beats the read itself (exact characters).
+    const fromBarcode = !pick && l?.tracking ? barcodeForPrinted(l.tracking, rawBarcodes) : null
+    const printed = !pick && !fromBarcode && l?.tracking ? printedTracking(l.tracking, l.confidence) : null
+    const exact = pick || fromBarcode
+    const track = exact || printed
     return {
       tracking_number: track?.tracking ?? null,
       carrier: track?.carrier || null,
@@ -124,9 +127,9 @@ export async function readLabelPhoto(imageDataUrl: string, codes: Tracking[], ra
       confidence: l?.confidence ?? null,
       // a person checks only what the read itself says is missing or unsure — and a
       // number read off a blurry/glary print (a blurry LaserShip number read two
-      // ways on 2026-10-07; a barcode match is exact, so it is exempt)
+      // ways on 2026-10-07; a barcode is exact, so it is exempt)
       needs_check: !track || !name || l?.confidence === 'low'
-        || (!pick && (issue === 'blurry' || issue === 'glare')),
+        || (!exact && (issue === 'blurry' || issue === 'glare')),
       issue,
     }
   })

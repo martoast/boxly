@@ -2,7 +2,7 @@
 // Barcode strings are the real decodes (ZXing + zbar) of the first 11 warehouse label photos, 2026-10-07.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { trackingFrom, trackingsFrom, assignTracking, readDistance } from './labelTracking.ts'
+import { trackingFrom, trackingsFrom, assignTracking, readDistance, barcodeForPrinted } from './labelTracking.ts'
 
 const GS = '\u001d'
 
@@ -68,4 +68,24 @@ test('no barcodes: nothing picked', () => {
 test('readDistance', () => {
   assert.equal(readDistance('1Z 027 21A 03 2208 8531', '1Z02721A0322088531'), 0)
   assert.equal(readDistance(null, 'X'), 1)
+})
+
+test('carriers seen on real labels 2026-12-08 (barcode decoded, number lost)', () => {
+  assert.deepEqual(trackingFrom('1001910564080009217300550632954586'), { tracking: '550632954586', carrier: 'fedex' }) // TRK# 5506 3295 4586
+  assert.deepEqual(trackingFrom('89241ff57a136c2e1'), { tracking: '89241ff57a136c2e1', carrier: 'veho' })
+  assert.deepEqual(trackingFrom('DDSTYBXO2OH4MC0ID'), { tracking: 'DDSTYBXO2OH4MC0ID', carrier: 'dashlink' })
+  assert.deepEqual(trackingFrom('GFUS01079434352132'), { tracking: 'GFUS01079434352132', carrier: 'gofo' })
+  assert.deepEqual(trackingFrom('JT22460744000795'), { tracking: 'JT22460744000795', carrier: 'jt' })
+  assert.deepEqual(trackingFrom('LT147748213SG'), { tracking: 'LT147748213SG', carrier: 'intl_post' })
+  assert.equal(trackingFrom('10000000000144953188'), null, 'a Veho routing number is not a tracking')
+  assert.equal(trackingFrom('27601258511913'), null, 'a store carton number is not a tracking')
+  assert.equal(trackingFrom('12345678901234567'), null, 'digits only are never Veho hex')
+})
+
+test('an unknown carrier: the barcode that is the printed number wins, typos forgiven', () => {
+  const raws = ['MI125111201261912402', '125111201261912402']
+  assert.deepEqual(barcodeForPrinted('M1125111201264912402', raws), { tracking: 'MI125111201261912402', carrier: '' })
+  assert.equal(barcodeForPrinted('1Z999AA10123456784', raws), null, 'nothing like the read')
+  assert.equal(barcodeForPrinted('(00) 0 00 88516 609581031 3', ['00000885166095810313', '42092173']), null, 'never an SSCC or ZIP')
+  assert.equal(barcodeForPrinted(null, raws), null)
 })
