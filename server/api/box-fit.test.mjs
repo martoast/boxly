@@ -188,4 +188,9 @@ for (const t of ['fragile', 'rigid_small', 'medium_soft', null]) ok(`a 3-wick ca
 ok('a Spanish "vela" too', archetypeOf('Vela aromática de 3 mechas', 'fragile') === 'rigid_medium')
 ok('a candle is 0.8 kg and 0.25 units, not fragile\'s 2 kg / 2 units', itemKg('Winter Candy Apple 3-Wick Candle', 'fragile') === 0.8 && itemUnits('Winter Candy Apple 3-Wick Candle', 'fragile') === 0.25)
 ok('a lamp is still fragile', archetypeOf('Table Lamp', null) === 'fragile')
+// AN INDOOR SMART BIKE IS FREIGHT (2026-12-08, PR-26-0SSX5: "Zwift Ride with KICKR CORE 2" read as a Caja Chica at 9%, 0.5 kg)
+ok('a Zwift Ride is freight', archetypeOf('Zwift Ride with KICKR CORE 2', 'medium_soft') === 'oversize_freight' && isUnboxable('Zwift Ride with KICKR CORE 2', 'medium_soft'))
+ok('a spin bike is freight', archetypeOf('Indoor Cycling Bike Spin Bike', null) === 'oversize_freight')
+ok('its tablet holder is not', archetypeOf('Tablet Holder Compatible with Zwift Ride', null) !== 'oversize_freight')
+ok('nor its rocker foot', archetypeOf('One Stabilizer Rocker Foot with Twist Lock for Zwift Ride', null) !== 'oversize_freight')
 console.log(`\n${pass} checks passed`);

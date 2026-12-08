@@ -172,7 +172,7 @@ export const BOX_TIERS = [
  *
  * `pool` needs a qualifier because a pool float and a pool towel are not pools.
  */
-const RE_OVERSIZE_FREIGHT = /(?:above[ -]?ground|swimming|frame set|inflatable|intex|bestway)[\w ,-]*\bpools?\b|\bpools?\b[\w ,-]*(?:frame|liner|above[ -]?ground)|alberca|piscina|mattress|colch[oó]n|box spring|refrigerator|refrigerador|\bfridge\b|nevera|freezer|congelador|washer|washing machine|lavadora|\bdryer\b|secadora|dishwasher|lavavajillas|\bsofa\b|\bcouch\b|sof[aá]|sill[oó]n|loveseat|sectional|dining table|mesa de comedor|bed frame|headboard|cabecera|\bdresser\b|wardrobe|armario|ropero|treadmill|caminadora|elliptical|el[ií]ptica|exercise bike|bicicleta fija|home gym|\bkayak\b|canoe|canoa|paddle ?boat|trampoline|trampol[ií]n|swing set|columpio|playhouse|casita de juegos|lawn ?mower|podadora|\bgrill\b|asador|\bbbq\b|patio set|gazebo|\bshed\b|cobertizo|air conditioner|aire acondicionado|minisplit|water heater|boiler|calent[aá]n/i
+const RE_OVERSIZE_FREIGHT = /(?:above[ -]?ground|swimming|frame set|inflatable|intex|bestway)[\w ,-]*\bpools?\b|\bpools?\b[\w ,-]*(?:frame|liner|above[ -]?ground)|alberca|piscina|mattress|colch[oó]n|box spring|refrigerator|refrigerador|\bfridge\b|nevera|freezer|congelador|washer|washing machine|lavadora|\bdryer\b|secadora|dishwasher|lavavajillas|\bsofa\b|\bcouch\b|sof[aá]|sill[oó]n|loveseat|sectional|dining table|mesa de comedor|bed frame|headboard|cabecera|\bdresser\b|wardrobe|armario|ropero|treadmill|caminadora|elliptical|el[ií]ptica|exercise bike|bicicleta fija|zwift ride|smart (?:bike|frame)|indoor (?:cycling )?bike|spin bike|stationary bike|bicicleta (?:de spinning|est[aá]tica)|peloton bike|home gym|\bkayak\b|canoe|canoa|paddle ?boat|trampoline|trampol[ií]n|swing set|columpio|playhouse|casita de juegos|lawn ?mower|podadora|\bgrill\b|asador|\bbbq\b|patio set|gazebo|\bshed\b|cobertizo|air conditioner|aire acondicionado|minisplit|water heater|boiler|calent[aá]n/i
 
 /**
  * A BIG TELEVISION.
@@ -197,7 +197,7 @@ const RE_BIG_TV = /(?=[\s\S]*\b(?:4\d|[5-9]\d|1\d\d)\s*(?:["”]|-? ?inch(?:es)?
  * the freight branch — every one of these is an ordinary box item that happens to
  * be named after something that is not.
  */
-const RE_FREIGHT_ACCESSORY = /\b(?:float|floatie|lounger|flotador|noodle|cover|funda|slipcover|protector|topper|pad|filter|filtro|pump|bomba|skimmer|hose|manguera|net|brush|cepillo|cleaner|limpiador|chemical|cloro|chlorine|towel|toalla|toy|juguete|mount|soporte|bracket|remote|replacement|repuesto|accessor|refacci[oó]n|sheets?|s[aá]banas?|pillowcase|air mattress|colch[oó]n inflable)\b|test strips?|control remoto|inflatable (?:mattress|bed)/i
+const RE_FREIGHT_ACCESSORY = /\b(?:float|floatie|lounger|flotador|noodle|cover|funda|slipcover|protector|topper|pad|filter|filtro|pump|bomba|skimmer|hose|manguera|net|brush|cepillo|cleaner|limpiador|chemical|cloro|chlorine|towel|toalla|toy|juguete|mount|soporte|bracket|holder|compatible|rocker|crank|\bmats?\b|tapete|feet|\bfoot\b|remote|replacement|repuesto|accessor|refacci[oó]n|sheets?|s[aá]banas?|pillowcase|air mattress|colch[oó]n inflable)\b|test strips?|control remoto|inflatable (?:mattress|bed)/i
 
 // ── A WORD, NOT A RUN OF LETTERS ─────────────────────────────────────────────
 //
