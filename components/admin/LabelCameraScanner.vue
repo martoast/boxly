@@ -37,7 +37,8 @@
           <span v-else-if="item.status === 'done' || item.status === 'failed'" class="text-amber-400">!</span>
           <span v-else class="inline-block w-3 h-3 rounded-full border-2 border-white/60 border-t-transparent animate-spin" />
           <span class="truncate">{{ item.status === 'retake' ? t.retakeShort : item.result?.name || item.name }}</span>
-          <span class="ml-auto font-mono text-xs text-white/50 shrink-0">{{ item.result?.tracking || '' }}</span>
+          <button v-if="item.ask?.length" type="button" class="ml-auto shrink-0 px-2.5 py-1 rounded-full bg-amber-400 text-black text-xs font-bold" @click="emit('ask', item.ask[0])">{{ t.whose }}</button>
+          <span v-else class="ml-auto font-mono text-xs text-white/50 shrink-0">{{ item.result?.tracking || '' }}</span>
         </li>
       </ul>
       <div class="flex items-center justify-center gap-6">
@@ -79,8 +80,9 @@ const props = defineProps({
   items: { type: Array, default: () => [] }, // the parent's queue: shows the last few results coming back
   english: { type: Boolean, default: false },
   place: { type: String, default: '' }, // the warehouse these scans are saved to (admin), shown so it is never a surprise
+  paused: { type: Boolean, default: false }, // a "whose box is this?" card is open over the camera: never shoot meanwhile
 })
-const emit = defineEmits(['capture', 'close'])
+const emit = defineEmits(['capture', 'close', 'ask'])
 
 const t = computed(() => (props.english
   ? {
@@ -91,7 +93,7 @@ const t = computed(() => (props.english
       focus: 'Focusing… tap the label if it stays blurry',
       hold: 'Got it…',
       captured: 'Got it ✓', next: 'Got it ✓ — next label', duplicate: 'Already scanned',
-      retakeShort: 'Take it again',
+      retakeShort: 'Take it again', whose: 'Whose box?', ask: 'Whose box is this? Tap the yellow button below',
       retake: {
         tilted: 'Photo tilted — hold the phone flat over the label and take another',
         blurry: 'Blurry — tap the label to focus and take another',
@@ -113,7 +115,7 @@ const t = computed(() => (props.english
       focus: 'Enfocando… toca la etiqueta si no se aclara',
       hold: '¡Ahí está!',
       captured: '¡Listo! ✓', next: 'Listo ✓ — siguiente etiqueta', duplicate: 'Ya escaneada',
-      retakeShort: 'Toma otra foto',
+      retakeShort: 'Toma otra foto', whose: '¿De quién?', ask: '¿De quién es esta caja? Toca el botón amarillo abajo',
       retake: {
         tilted: 'Foto inclinada — pon el teléfono de frente a la etiqueta y toma otra',
         blurry: 'Salió borrosa — toca la etiqueta para enfocar y toma otra',
@@ -160,7 +162,7 @@ const statusText = computed(() => (status.value === 'retake'
 const GOOD = ['hold', 'captured', 'next']
 // yellow = still looking / not sure yet, green = good shot (Alex, 2026-10-08)
 const frameClass = computed(() => (status.value === 'retake' ? 'border-red-500' : status.value === 'duplicate' ? 'border-sky-400' : GOOD.includes(status.value) ? 'border-green-400' : 'border-yellow-400'))
-const pillClass = computed(() => (status.value === 'retake' ? 'bg-red-600' : status.value === 'duplicate' ? 'bg-sky-500' : GOOD.includes(status.value) ? 'bg-green-500' : 'bg-black/60'))
+const pillClass = computed(() => (status.value === 'retake' ? 'bg-red-600' : status.value === 'ask' ? 'bg-amber-500 text-black' : status.value === 'duplicate' ? 'bg-sky-500' : GOOD.includes(status.value) ? 'bg-green-500' : 'bg-black/60'))
 
 let stream = null
 let running = false
@@ -220,8 +222,15 @@ function retakeFeedback() { // low double beep + double buzz: unmistakably "not 
 
 // The parent marks an item 'retake' / 'duplicate' once its read comes back: tell Mau right away.
 const announced = new Set()
-watch(() => props.items.map((i) => `${i.id}:${i.status}`).join(), () => {
+const askedAbout = new Set()
+watch(() => props.items.map((i) => `${i.id}:${i.status}:${i.ask?.length || 0}`).join(), () => {
   for (const i of props.items) {
+    // saved, but whose box it is needs a person: say so now, while it is still in hand
+    if (i.ask?.length && !askedAbout.has(i.id)) {
+      askedAbout.add(i.id)
+      show('ask', 4000)
+      buzz()
+    }
     if ((i.status !== 'retake' && i.status !== 'duplicate') || announced.has(i.id)) continue
     announced.add(i.id)
     if (i.status === 'retake') {
@@ -308,7 +317,7 @@ function analyse() {
 
 async function tick(id = loop) {
   if (!running || id !== loop) return
-  if (cv && !capturing) {
+  if (cv && !capturing && !props.paused) {
     try { analyse() } catch (e) { console.warn('[scanner]', e) }
   }
   setTimeout(() => tick(id), 110)

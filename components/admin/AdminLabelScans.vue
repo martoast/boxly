@@ -77,6 +77,14 @@
         </ul>
       </div>
 
+      <!-- Whose box is this? — scans the matcher was not sure about, fixed now while the box is in hand -->
+      <div v-if="asks.length" class="bg-amber-50 rounded-2xl border border-amber-200 p-4 mb-5">
+        <p class="text-sm font-semibold text-amber-900">{{ t.askTitle }} ({{ asks.length }})</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button v-for="a in asks" :key="a.id" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-sm text-gray-800 hover:border-amber-400 max-w-full truncate" @click="asking = a">{{ a.recipient_name || a.tracking_number || '—' }}</button>
+        </div>
+      </div>
+
       <!-- At a glance: today / this week / this month / this year — tap one to open it below -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <button
@@ -266,7 +274,8 @@
         <button type="button" :disabled="deleting" class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-sm font-semibold" @click="removeSelected">{{ deleting ? t.deleting : t.deleteSelected }}</button>
       </div>
     </div>
-    <LabelCameraScanner v-if="scannerOpen" :items="queue" :english="isEmployee" :place="isEmployee ? '' : t.loc[scanLocation]" @capture="onCapture" @close="scannerOpen = false" />
+    <LabelCameraScanner v-if="scannerOpen" :items="queue" :english="isEmployee" :place="isEmployee ? '' : t.loc[scanLocation]" :paused="!!asking" @capture="onCapture" @ask="(row) => (asking = row)" @close="scannerOpen = false" />
+    <LabelOwnerCard v-if="asking" :key="asking.id" :scan="asking" :ns="apiNs" :english="isEmployee" @resolved="onOwnerResolved" @retake="onOwnerRetake" @close="asking = null" />
   </section>
 </template>
 
@@ -274,6 +283,7 @@
 import { prepareLabelPhoto, blobToDataUrl } from '~/utils/labelPhoto'
 import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
+import LabelOwnerCard from '~/components/admin/LabelOwnerCard.vue'
 import { trackingsFrom } from '~/utils/labelTracking'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
 
@@ -323,6 +333,7 @@ const t = computed(() => (isEmployee.value
       confirmDeleteMany: (n) => `Delete ${n} package${n === 1 ? '' : 's'}?`, deletedMany: (n) => `${n} deleted`,
       prev: 'Previous', next: 'Next',
       packagesScanned: 'packages scanned', packagesShort: 'packages', toCheck: 'to check',
+      askTitle: 'Whose box is this? Tap to fix it now',
     }
   : {
       title: 'Escaneo de etiquetas',
@@ -364,6 +375,7 @@ const t = computed(() => (isEmployee.value
       moved: (n, place) => `${n} paquete${n === 1 ? '' : 's'} movido${n === 1 ? '' : 's'} a ${place}`,
       prev: 'Anterior', next: 'Siguiente',
       packagesScanned: 'paquetes escaneados', packagesShort: 'paquetes', toCheck: 'por revisar',
+      askTitle: '¿De quién es? Toca para resolverlo ahora',
     }))
 
 // ---- warehouse: San Diego or Tijuana (2026-10-09) -------------------------------------------
@@ -755,6 +767,7 @@ const startUpload = (item, claimed) => {
       if (added.length && (!period.value || period.value.to >= today.value)) scans.value = [...added.slice().reverse(), ...scans.value]
       if (added.length) refreshStatsSoon()
       item.result = { name: rows[0]?.recipient_name || '—', tracking: rows[0]?.tracking_number || '', needs_check: added.some((r) => r.needs_check) }
+      item.ask = added.filter(needsOwner)
       item.status = added.length ? 'done' : 'duplicate'
       item.error = ''
       item.packed = null
@@ -794,6 +807,30 @@ const onPick = (event) => {
   }
   queue.value.push(...files.map((file) => reactive({ id: nextId++, name: file.name, file, prepared: null, location: queueLocation(), status: 'waiting', error: '', result: null })))
   run()
+}
+
+// ---- whose box is this? (Alex 2026-12-08): a scan with no sure customer, or no tracking number, is asked about right away ----
+// The card (LabelOwnerCard) offers the customers the label could name; a tap is a person's choice (never an auto-pick).
+const needsOwner = (r) => !['matched', 'manual', 'staff'].includes(r.match_status) || !r.tracking_number
+const asks = computed(() => queue.value.flatMap((i) => i.ask || []))
+const asking = ref(null)
+const forgetAsk = (id) => { for (const i of queue.value) if (i.ask?.some((r) => r.id === id)) i.ask = i.ask.filter((r) => r.id !== id) }
+const onOwnerResolved = (row) => {
+  scans.value = scans.value.map((s) => (s.id === row.id ? { ...s, ...row } : s))
+  forgetAsk(row.id)
+  asking.value = null
+}
+const onOwnerRetake = async (row) => { // this photo goes; the scanner is open for the new one
+  try {
+    await $customFetch(`${apiNs.value}/label-scans/${row.id}`, { method: 'DELETE' })
+  } catch (e) {
+    toast.error(e?.data?.message || e?.message || String(e))
+    return
+  }
+  scans.value = scans.value.filter((s) => s.id !== row.id)
+  forgetAsk(row.id)
+  asking.value = null
+  if (!scannerOpen.value) openScanner()
 }
 
 // ---- live camera: each capture joins the same queue and is sent right away ----

@@ -1,3 +1,21 @@
+# Label scans: "¿De quién es?" — fix a doubtful scan at the scanner (Alex 2026-12-08: "yea do it")
+
+## Plan
+- [x] API (boxly-api): POST label-scans/{id}/candidates {q?} → {id, name, city, phone_last4, why} (strict rule, then loose,
+      then first name + one word; or a search by name / phone digits / email). Admin + employee. Never full phone/email.
+- [x] API: PUT label-scans/{id} {dismiss: not_customer|return|staff} → nobody, never in the arrivals feed again.
+- [x] API: arrivals leaves dismissed scans out (Suite asked: no more questions to Erick about them).
+- [x] components/admin/LabelOwnerCard.vue: label photo + what was read, one-tap candidates, search, "Tomar otra foto",
+      "No es cliente / Devolución / Staff". A tap = PUT user_id ('manual'): the arrival WhatsApp goes out as for any match.
+- [x] AdminLabelScans.vue: a saved scan with no sure customer (or no tracking) keeps `ask`; a "¿De quién es?" list under
+      the progress bar opens the card. LabelCameraScanner.vue: amber pill + buzz, a yellow "¿De quién?" button in the
+      recent list, and the camera does not shoot while the card is open.
+
+## Review
+- Never an automatic pick: the card only offers; strict+loose keeps two possible customers as two buttons.
+- Retake deletes that scan row and leaves the camera open for the new shot.
+- Tests: API LabelScanOwnerTest (4) + full suite 546 OK; app build + label tests OK.
+
 # Label scans: smaller photo upload (2026-12-08, Alex: scanning is slow on the warehouse signal)
 
 ## Plan
