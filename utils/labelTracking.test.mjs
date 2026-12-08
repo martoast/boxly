@@ -89,3 +89,9 @@ test('an unknown carrier: the barcode that is the printed number wins, typos for
   assert.equal(barcodeForPrinted('(00) 0 00 88516 609581031 3', ['00000885166095810313', '42092173']), null, 'never an SSCC or ZIP')
   assert.equal(barcodeForPrinted(null, raws), null)
 })
+
+test('DHL Express: the 10-digit waybill beats the JJD piece number; 10 digits alone stay nothing', () => {
+  assert.deepEqual(trackingsFrom(['6091477291', '2LUS92173+48000001', 'JJD014600012856761286']), [{ tracking: '6091477291', carrier: 'dhl', name: null }])
+  assert.deepEqual(trackingsFrom(['JJD014600012856761286']).map((t) => t.tracking), ['JJD014600012856761286'], 'no waybill decoded: the piece number')
+  assert.deepEqual(trackingsFrom(['9622085030000816983100544111218640', '1646900438']).map((t) => t.tracking), ['544111218640'], 'FedEx: a 10-digit code is ignored')
+})

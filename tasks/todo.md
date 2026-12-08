@@ -15,6 +15,10 @@ Alex asked to improve label scanning (with Neon: own reader later, measured firs
 - Replay on rows that already had a number: 1,025 same, 18 changed — all corrections (AI misreads replaced by the exact
   barcode; row 98 had picked another package's USPS label in the background).
 - No API change: carrier is a free string (max 40).
+- Gold check (185 hand-checked photos): tracking correct 118 → 153 of 182, wrong 13 → 13, missing 51 → 16. One new error
+  found there and fixed: on DHL Express labels the JJD barcode is the piece number; the 10-digit barcode beside it is the
+  waybill (a 10-digit code alone stays ignored — FedEx labels carry them too). All 13 left wrong are barcodes the phone
+  never decoded (UPS 1Z on SurePost/Ground Saver, motion blur): the server-side decoder step.
 
 # Admin: picking a box size fills its dimensions (Alex 2026-12-04)
 

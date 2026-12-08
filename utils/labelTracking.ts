@@ -46,7 +46,7 @@ export function trackingFrom(raw: string): Tracking | null {
   if (/^DD[0-9A-Z]{15}$/.test(s)) return { tracking: s, carrier: 'dashlink' } // DFYNE / Radial labels, last mile DashLink
   if (/^GFUS\d{14}$/.test(s)) return { tracking: s, carrier: 'gofo' }
   if (/^JT\d{13,16}$/.test(s)) return { tracking: s, carrier: 'jt' } // J&T
-  if (/^JJD\d{16,20}$/.test(s)) return { tracking: s, carrier: 'dhl' } // DHL eCommerce
+  if (/^JJD\d{16,20}$/.test(s)) return { tracking: s, carrier: 'dhl' } // DHL piece number (the waybill wins: trackingsFrom)
   if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(s)) return { tracking: s, carrier: 'intl_post' } // UPU S10: LT147748213SG (Singapore Post)
   return null
 }
@@ -68,9 +68,13 @@ export function barcodeForPrinted(printed: string | null | undefined, raws: stri
 
 /** Every distinct tracking number among a photo's decoded barcodes (a name from a 2D code is kept). */
 export function trackingsFrom(raws: string[]): Tracking[] {
+  // DHL Express: next to the JJD piece barcode, the 10-digit barcode is the waybill — the number the label prints and DHL tracks.
+  // (10 digits alone mean nothing: FedEx labels carry such codes too.)
+  const waybill = raws.some((r) => /^JJD\d/.test(String(r))) ? raws.find((r) => /^\d{10}$/.test(String(r).trim())) : undefined
+  if (waybill) raws = [waybill.trim(), ...raws.filter((r) => !/^JJD\d/.test(String(r)))]
   const found = new Map<string, Tracking>()
   for (const raw of raws) {
-    const t = trackingFrom(raw)
+    const t = raw === waybill?.trim() ? { tracking: raw, carrier: 'dhl' } : trackingFrom(raw)
     if (!t) continue
     const had = found.get(t.tracking)
     found.set(t.tracking, { ...had, ...t, name: t.name || had?.name || null })
