@@ -95,7 +95,8 @@ async function load() {
   }
 }
 let timer = null
-const searchSoon = () => { clearTimeout(timer); timer = setTimeout(load, 150) // the search answers in ~0.2 s now: wait less after typing }
+// the search answers in ~0.2 s now: wait only 150 ms after typing
+const searchSoon = () => { clearTimeout(timer); timer = setTimeout(load, 150) }
 onMounted(load)
 onBeforeUnmount(() => clearTimeout(timer))
 
