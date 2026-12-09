@@ -1,3 +1,14 @@
+# Admin orders: "Pago Pendiente" is slow (Alex 2026-12-09)
+
+## Plan
+- [x] API: Order::scopePendingPayment (same rule as the page: not paid_at, boxes' prices or box_price minus amount_paid > 0),
+      in SQL; GET /admin/orders?pending_payment=1 pages normally; the CSV export uses the same scope.
+- [x] pages/app/admin/orders/index.vue: send pending_payment, drop the 500-order fetch + browser filter + manual paging.
+
+## Review
+- Root cause: the filter downloaded the newest 500 orders with items, boxes and customer, then filtered in the browser —
+  slow, and any unpaid order older than the newest 500 never appeared.
+
 # Label scans: Alex's first live scans (2026-12-08)
 
 ## Plan

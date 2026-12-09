@@ -1237,13 +1237,13 @@ const hasPendingBalance = (order) => {
 const fetchOrders = async (page = 1) => {
   loading.value = true
   try {
-    // When pending payment filter is active, fetch more orders and filter on frontend
-    const fetchPerPage = pendingPaymentFilter.value ? 500 : perPage.value
-
+    // "Pago Pendiente" is filtered by the API (in SQL, paged) — it used to fetch the newest 500 orders with everything and filter
+    // them here: slow, and older unpaid orders never showed
     const response = await $customFetch('/admin/orders', {
       params: {
-        page: pendingPaymentFilter.value ? 1 : page,
-        per_page: fetchPerPage,
+        page,
+        per_page: perPage.value,
+        pending_payment: pendingPaymentFilter.value ? 1 : undefined,
         status: statusFilter.value || undefined,
         search: searchQuery.value || undefined,
         from_date: fromDate.value || undefined,
@@ -1251,33 +1251,13 @@ const fetchOrders = async (page = 1) => {
       }
     })
 
-    let fetchedOrders = response.data.data
-
-    // Apply pending payment filter on frontend
-    if (pendingPaymentFilter.value) {
-      fetchedOrders = fetchedOrders.filter(order => hasPendingBalance(order))
-      // Manual pagination for filtered results
-      const start = (page - 1) * perPage.value
-      const end = start + perPage.value
-      const paginatedOrders = fetchedOrders.slice(start, end)
-
-      orders.value = paginatedOrders
-      pagination.value = {
-        currentPage: page,
-        lastPage: Math.ceil(fetchedOrders.length / perPage.value) || 1,
-        from: fetchedOrders.length > 0 ? start + 1 : 0,
-        to: Math.min(end, fetchedOrders.length),
-        total: fetchedOrders.length
-      }
-    } else {
-      orders.value = fetchedOrders
-      pagination.value = {
-        currentPage: response.data.current_page,
-        lastPage: response.data.last_page,
-        from: response.data.from,
-        to: response.data.to,
-        total: response.data.total
-      }
+    orders.value = response.data.data
+    pagination.value = {
+      currentPage: response.data.current_page,
+      lastPage: response.data.last_page,
+      from: response.data.from,
+      to: response.data.to,
+      total: response.data.total
     }
   } catch (error) {
     console.error('Error fetching orders:', error)
