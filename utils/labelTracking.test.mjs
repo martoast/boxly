@@ -95,3 +95,18 @@ test('DHL Express: the 10-digit waybill beats the JJD piece number; 10 digits al
   assert.deepEqual(trackingsFrom(['JJD014600012856761286']).map((t) => t.tracking), ['JJD014600012856761286'], 'no waybill decoded: the piece number')
   assert.deepEqual(trackingsFrom(['9622085030000816983100544111218640', '1646900438']).map((t) => t.tracking), ['544111218640'], 'FedEx: a 10-digit code is ignored')
 })
+
+test('FedEx / OnTrac 2D code: tracking + the exact printed name', () => {
+  const fedex = '[)>\u001e01\u001d0292173\u001d840\u001d804\u001d551349791442\u001dFDEG\u001d0208081351\u001d324\u001d\u001d1/1\u001d4.2LB\u001dN\u001d157 VIRGINIA AVE\u001dSan Ysidro\u001dCA\u001dBOXLY Hector Irigoyen\u001e06\u001d10ZGH007\u001d12Z2224479871\u001d31Z9632080400208081351700551349791442\u001d14ZSuite 835\u001d34Z01\u001d\u001e\u0004'
+  assert.deepEqual(trackingFrom(fedex), { tracking: '551349791442', carrier: 'fedex', name: 'BOXLY Hector Irigoyen' })
+  const ontrac = '[)>\u001e01\u001d0292173\u001d840\u001d01\u001dC12234351130214\u001dEMSY\u001d222655\u001d335\u001d\u001d1/1\u001d1.00LB\u001dN\u001d157 Virginia Ave #835\u001dSan Ysidro\u001dCA\u001d\u001e06\u001d3Z01\u001d11ZBoxly Fabiola Perez\u001d12Z3204102560\u001d14Z\u001d\u001e\u0004'
+  assert.deepEqual(trackingFrom(ontrac), { tracking: 'C12234351130214', carrier: 'ontrac', name: 'Boxly Fabiola Perez' })
+  // the linear FedEx barcode and its 2D code are one package: one tracking, the name kept
+  assert.deepEqual(trackingsFrom(['9632080400208081351700551349791442', fedex]), [{ tracking: '551349791442', carrier: 'fedex', name: 'BOXLY Hector Irigoyen' }])
+  assert.deepEqual(trackingFrom('MI125111201261912402'), { tracking: 'MI125111201261912402', carrier: 'ups_mi' })
+})
+
+test('FedEx Express 2D: the 16-digit field is the 12-digit TRK# + a form code', () => {
+  const express = '[)>\u001e01\u001d0292173\u001d840\u001d01\u001d8780557264170201\u001dFDE\u001d276264630\u001d274\u001d\u001d1/1\u001d23.00LB\u001dN\u001d157 Virginia Ave Ste 835\u001dSAN YSIDRO\u001dCA\u001dSaul Barragan\u001e06\u001d10ZED008\u001d\u001e\u0004'
+  assert.deepEqual(trackingFrom(express), { tracking: '878055726417', carrier: 'fedex', name: 'Saul Barragan' })
+})

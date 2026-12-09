@@ -17,6 +17,7 @@ const GS = '\u001d'
 export function trackingFrom(raw: string): Tracking | null {
   const s = String(raw || '').replace(/<GS>/g, GS).trim()
   if (!s) return null
+  if (s.startsWith('[)>\u001e')) return mh10(s)
   if (s.includes('|')) { // LaserShip/OnTrac 2D code: tracking|…|recipient name|…
     const parts = s.split('|')
     const t = trackingFrom(parts[0])
@@ -48,7 +49,28 @@ export function trackingFrom(raw: string): Tracking | null {
   if (/^JT\d{13,16}$/.test(s)) return { tracking: s, carrier: 'jt' } // J&T
   if (/^JJD\d{16,20}$/.test(s)) return { tracking: s, carrier: 'dhl' } // DHL piece number (the waybill wins: trackingsFrom)
   if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(s)) return { tracking: s, carrier: 'intl_post' } // UPU S10: LT147748213SG (Singapore Post)
+  if (/^MI\d{18}$/.test(s)) return { tracking: s, carrier: 'ups_mi' } // UPS Mail Innovations
+  if (/^SWX\d{18}$/.test(s)) return { tracking: s, carrier: 'swiftx' }
   return null
+}
+
+/**
+ * The 2D code on FedEx / OnTrac labels (ANSI MH10.8.3: "[)>" RS "01" GS "02"+ZIP GS country GS service GS TRACKING GS SCAC …):
+ * the tracking number AND the recipient exactly as printed — FedEx after the state field, OnTrac as "11Z…" in the "06" part
+ * ("BOXLY Hector Irigoyen", which the vision model read "Inigoyen"; 44 such codes in 1,258 scans, 2026-12-08).
+ */
+function mh10(s: string): Tracking | null {
+  const parts = s.replace(/[\u001e\u0004]+$/, '').split('\u001e')
+  const head = (parts.find((p) => p.startsWith('01\u001d')) || '').split('\u001d')
+  const scac = (head[5] || '').toUpperCase()
+  let tracking = (head[4] || '').trim()
+  if (scac.startsWith('FDE') && /^\d{16}$/.test(tracking)) tracking = tracking.slice(0, 12) // FedEx Express: TRK# + 4-digit form code
+  if (!/^[0-9A-Z]{10,34}$/.test(tracking)) return null
+  const carrier = scac.startsWith('FDE') ? 'fedex' : scac === 'EMSY' || /^[CD]\d{14}$/.test(tracking) ? 'ontrac' : trackingFrom(tracking)?.carrier || ''
+  const state = head.findIndex((f, i) => i > 5 && /^[A-Z]{2}$/.test(f))
+  const extra = (parts.find((p) => p.startsWith('06\u001d')) || '').split('\u001d')
+  const name = (state > 0 && head[state + 1]) || extra.find((f) => f.startsWith('11Z'))?.slice(3) || ''
+  return { tracking, carrier, name: /[A-Za-z]{2}/.test(name) ? name.replace(/\s+/g, ' ').trim() : null }
 }
 
 /**

@@ -1,3 +1,14 @@
+# Label scans: the FedEx / OnTrac 2D code (Neon's run 3, 2026-12-08)
+
+## Plan
+- [x] utils/labelTracking.ts: parse the MH10.8.3 2D code ("[)>" …): tracking (FedEx Express 16 digits → first 12) + the
+      recipient exactly as printed; UPS Mail Innovations (MI+18) and SwiftX (SWX+18).
+- [x] server/utils/labelRead.ts: a name from the label's own 2D code beats the vision model's read.
+
+## Review
+- 44 of 1,258 scans carry the 2D code. Gold tracking 153 → 154 correct (wrong 13 → 12). Replay changes on saved rows were all
+  corrections (MI numbers where the AI had invented a 1Z, FedEx 2D numbers where the linear read had a wrong digit).
+
 # Label scans: "¿De quién es?" — fix a doubtful scan at the scanner (Alex 2026-12-08: "yea do it")
 
 ## Plan

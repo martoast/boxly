@@ -109,7 +109,8 @@ export async function readLabelPhoto(imageDataUrl: string, codes: Tracking[], ra
   const picks = assignTracking(list.map((l) => l?.tracking ?? null), codes)
   return list.map((l, k) => {
     const { pick, others } = picks[k]
-    const name = l?.name || pick?.name || null
+    // a name carried in the label's own 2D code is exact (the model misreads thermal print): it wins
+    const name = pick?.name || l?.name || null
     // The printed number, validated by the same carrier patterns the barcodes use
     // (so "9400 0000 0000…" style garbage or a random string never becomes a tracking).
     // An unknown carrier's barcode that matches the printed read beats the read itself (exact characters).
