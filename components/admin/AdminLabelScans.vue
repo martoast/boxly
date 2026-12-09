@@ -722,9 +722,10 @@ const processOne = async (item) => {
   try {
     const { barcodes, image } = item.prepared || await prepareLabelPhoto(item.file)
     const packages = await readLocally(barcodes, image)
-    // A camera shot with nothing usable on it (no tracking number AND no name line read) is NOT saved: the scanner asks
-    // for another photo while the box is still in hand. An upload has no second chance, so it is saved anyway (flagged).
-    if (item.fromCamera && !packages[0].tracking_number && !packages[0].recipient_name) {
+    // A camera shot without a tracking number is NOT saved: the camera fired before the barcode was readable (Alex's first live
+    // scans 2026-12-08: "VIRGINIA AE", "SHARK", a lone "Fernando" were saved as packages). The scanner asks for another photo while
+    // the box is still in hand. An upload has no second chance, so it is saved anyway (flagged).
+    if (item.fromCamera && !packages[0].tracking_number) {
       item.issue = 'other'
       item.status = 'retake'
       item.prepared = null

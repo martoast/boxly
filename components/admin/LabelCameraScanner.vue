@@ -31,7 +31,8 @@
     <div class="px-4 pt-3 pb-4 space-y-3">
       <ul class="space-y-1 min-h-[4.5rem]">
         <li v-for="item in recent" :key="item.id" class="flex items-center gap-2 text-sm">
-          <span v-if="item.status === 'done' && !item.result?.needs_check" class="text-green-400">✓</span>
+          <span v-if="item.ask?.length" class="text-amber-400 font-bold">?</span>
+          <span v-else-if="item.status === 'done' && !item.result?.needs_check" class="text-green-400">✓</span>
           <span v-else-if="item.status === 'retake'" class="text-red-400">↻</span>
           <span v-else-if="item.status === 'duplicate'" class="text-sky-400">=</span>
           <span v-else-if="item.status === 'done' || item.status === 'failed'" class="text-amber-400">!</span>

@@ -1,3 +1,11 @@
+# Label scans: Alex's first live scans (2026-12-08)
+
+## Plan
+- [x] Camera shot without a tracking number → "toma otra foto", not saved (junk rows "VIRGINIA AE", "SHARK", "Fernando").
+- [x] Scanner list: a pending "¿De quién?" shows "?" instead of the green ✓ (✓ only meant "saved").
+- [x] API 3129e36: a name people confirmed 3+ times for one customer (never another) is sure even with a second possible
+      customer (Fernando Garcia: two customers share the name, the frequent one needed a tap on every package).
+
 # Label scans: the phone reads the label — OpenAI path removed (Alex 2026-12-08)
 
 ## Plan
