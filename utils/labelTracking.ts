@@ -6,7 +6,7 @@
  * every time. So the barcode gives the digits, and the model only says which
  * barcode is the tracking number (by what it saw printed) and reads the name.
  *
- * Used by the label-scan page (the phone decodes) and /api/label-read (the pick).
+ * Used by the label-scan page: the phone decodes, picks the tracking and reads the name itself (no server read).
  */
 
 export type Tracking = { tracking: string; carrier: string; name?: string | null }

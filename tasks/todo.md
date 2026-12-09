@@ -1,3 +1,25 @@
+# Label scans: the phone reads the label — OpenAI path removed (Alex 2026-12-08)
+
+## Plan
+- [x] utils/labelReader/: Neon's browser reader (vendored src only; onnxruntime-web 1.31.1, single-thread WASM self-hosted by
+      the build). Models come from the API (private Spaces, staff only): det/cls stock, rec fine-tuned on our labels.
+- [x] utils/labelReaderClient.ts: one reader per page; warmed when the camera opens or photos are picked.
+- [x] AdminLabelScans.vue: readLocally() replaces /api/label-read: barcodes → tracking (assignTracking), reader → passes of
+      name lines → upload; the API matches (sure = assigned; likely / ambiguous / none → "¿De quién es?" card). Reads one at a time.
+- [x] utils/labelBarcodePasses.ts + labelPhoto.ts: extra zxing passes (CLAHE; 1.5× + unsharp) when no tracking / USPS only.
+- [x] Deleted server/api/label-read.post.ts and server/utils/labelRead.ts (OpenAI prompt, schema, printed-read fallback).
+
+## Review
+- Gold (185): phone reader 87/156 customers, 0 wrong (Neon); tracking from barcodes 137 → 143 with the extra passes (measured
+  here on the phone's real decodes).
+- Printed-number fallback (Neon's printed.ts), used only without a barcode number. Checked on the gold numbers: every true UPS
+  (47), FedEx-12 (27), USPS (33), LaserShip (20), OnTrac (10) number passes; one-digit misreads pass 0/688 USPS, 1/270 FedEx,
+  but 126/629 UPS (its check digit misses 3↔8 at even positions) and all OnTrac/LaserShip (no check digit) → those are saved
+  flagged for a person (needs_check), USPS/FedEx trusted.
+- End-to-end check of the vendored code in Node + the live match-text on 6 hard rows: 1 right, 0 wrong, 5 asked.
+- Node timing (single-thread WASM): 1 pass 1.6–3.3 s, 4 passes 8.5–12 s. Real numbers come from the iPhone.
+- Lost on purpose: two labels in one photo now give one row (the reader reads the main label).
+
 # Label scans: the FedEx / OnTrac 2D code (Neon's run 3, 2026-12-08)
 
 ## Plan

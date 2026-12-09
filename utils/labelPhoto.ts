@@ -1,6 +1,7 @@
 import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader'
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { trackingsFrom } from './labelTracking'
+import { hardPasses } from './labelBarcodePasses'
 
 /**
  * Browser side of label scans: one phone photo → its barcodes (decoded here, exact) + a
@@ -37,13 +38,26 @@ function pixels(bmp: ImageBitmap, scale: number): ImageData {
   return data
 }
 
+// no tracking yet, or only USPS (a UPS SurePost label also carries the UPS number)
+const needsMore = (raw: string[]) => { const c = trackingsFrom(raw); return !c.length || (c.some((x) => x.carrier === 'usps') && !c.some((x) => x.carrier === 'ups')) }
+
 async function decode(bmp: ImageBitmap): Promise<string[]> {
   prepare()
+  const opts = { tryHarder: true, textMode: 'Plain', maxNumberOfSymbols: 20 } as const
   let raw: string[] = []
   for (const scale of [1, 1.5]) {
-    const found = await readBarcodes(pixels(bmp, scale), { tryHarder: true, textMode: 'Plain', maxNumberOfSymbols: 20 })
+    const found = await readBarcodes(pixels(bmp, scale), opts)
     raw = [...new Set([...raw, ...found.map((r) => r.text)])]
     if (trackingsFrom(raw).some((c) => c.carrier !== 'usps')) break
+  }
+  // a hard photo (faded thermal print, small label): CLAHE, then 1.5× + unsharp, on the 1600 px image (utils/labelBarcodePasses —
+  // on the 185 gold labels 137 → 143 trackings right, 3 → 2 wrong, starting from the phone's real decodes)
+  if (needsMore(raw)) {
+    for (const p of hardPasses(pixels(bmp, Math.min(1, 1600 / Math.max(bmp.width, bmp.height))))) {
+      const found = await readBarcodes(new ImageData(p.data, p.width, p.height), opts)
+      raw = [...new Set([...raw, ...found.map((r) => r.text)])]
+      if (!needsMore(raw)) break
+    }
   }
   return raw
 }

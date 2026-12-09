@@ -280,11 +280,12 @@
 </template>
 
 <script setup>
-import { prepareLabelPhoto, blobToDataUrl } from '~/utils/labelPhoto'
+import { prepareLabelPhoto } from '~/utils/labelPhoto'
+import { labelReader } from '~/utils/labelReaderClient'
 import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
 import LabelOwnerCard from '~/components/admin/LabelOwnerCard.vue'
-import { trackingsFrom } from '~/utils/labelTracking'
+import { trackingsFrom, trackingFrom, assignTracking } from '~/utils/labelTracking'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
 
 const { $customFetch } = useNuxtApp()
@@ -668,17 +669,48 @@ const doneCount = computed(() => queue.value.filter((i) => ['done', 'retake', 'd
 const failed = computed(() => queue.value.filter((i) => i.status === 'failed'))
 const retrying = computed(() => queue.value.filter((i) => i.status === 'uploading' && i.error))
 
-/** The name read failed (network, model): keep what the barcodes alone give, flagged for a person. */
-const fromBarcodesOnly = (barcodes) => {
+// ---- THE LABEL IS READ ON THE PHONE (Alex 2026-12-08: no OpenAI) ----
+// The barcodes give the exact tracking (labelTracking); the phone's own reader (utils/labelReaderClient: the model fine-tuned on
+// our labels, 87/156 customers and 0 wrong on the 185 gold labels) reads the name lines of every rotation it looked at, and the
+// API matches them to a customer (sure → assigned; likely / two possible / nobody → the "¿De quién es?" card). A reader failure
+// never blocks a scan: it is saved with what the barcodes give and the card asks.
+const readerGet = (path) => $customFetch(path, { responseType: 'arrayBuffer' })
+const readOne = createLimiter(1) // one onnxruntime session: one read at a time (photos are prepared 6 at once)
+const warmReader = () => labelReader(apiNs.value, readerGet).then((r) => r.ready()).catch(() => {})
+const readLocally = async (barcodes, image) => {
   const codes = trackingsFrom(barcodes)
-  const main = codes.find((c) => c.carrier === 'ups') || codes[0]
+  const [{ pick, others }] = assignTracking([null], codes) // UPS first on a SurePost label, else the first tracking
+  const name2d = codes.map((c) => c.name).filter(Boolean)
+  let passes = null
+  let printed = null // the number read off the print, only when no barcode gave one
+  try {
+    const reader = await labelReader(apiNs.value, readerGet)
+    const r = await readOne(async () => {
+      const bmp = await createImageBitmap(image)
+      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }) } finally { bmp.close() }
+    })
+    if ('error' in r) console.error('[label-reader]', r.error, r.detail || '')
+    else {
+      passes = r.passes.slice(0, 4).map((p) => ({ rotation: p.rotation, name: p.name ? p.name.slice(0, 255) : null, name_lines: p.name_lines.slice(0, 40).map((l) => ({ text: l.text.slice(0, 255), score: l.score, source: l.source })) }))
+      // No barcode tracking: an OCR'd number that IS a decoded barcode (1 edit) is that exact barcode; else a printed number that
+      // passes its carrier's check. USPS / FedEx check digits caught every one-digit misread on the gold numbers (0/688, 1/270);
+      // UPS's lets ~1 in 5 through (3↔8 at even positions) and OnTrac / LaserShip have none — those are saved FLAGGED for a person.
+      const exact = !pick && r.printed_matches_barcode ? trackingFrom(r.printed_matches_barcode) : null
+      if (exact) printed = { tracking: exact.tracking, carrier: exact.carrier, trusted: true }
+      else if (!pick && r.printed_tracking) printed = { tracking: r.printed_tracking, carrier: r.printed_carrier, trusted: r.printed_why === 'check_digit' && ['usps', 'fedex'].includes(r.printed_carrier) }
+    }
+  } catch (e) {
+    console.error('[label-reader]', e)
+  }
+  const track = pick || printed
   return [{
-    tracking_number: main?.tracking ?? null,
-    carrier: main?.carrier ?? null,
-    other_tracking: codes.filter((c) => c !== main).map((c) => `${c.carrier}:${c.tracking}`),
-    recipient_name: main?.name ?? null,
+    tracking_number: track?.tracking ?? null,
+    carrier: track?.carrier ?? null,
+    other_tracking: others.map((c) => `${c.carrier}:${c.tracking}`),
+    recipient_name: passes?.find((p) => p.name)?.name || name2d[0] || null,
     barcodes,
-    needs_check: true,
+    ...(passes?.length ? { passes } : {}),
+    needs_check: !pick && !printed?.trusted, // no barcode number and no trusted printed one: a person checks it
   }]
 }
 
@@ -689,20 +721,11 @@ const processOne = async (item) => {
   let claimed = []
   try {
     const { barcodes, image } = item.prepared || await prepareLabelPhoto(item.file)
-    let packages
-    try {
-      const r = await $fetch('/api/label-read', { method: 'POST', body: { image: await blobToDataUrl(image), barcodes } })
-      packages = r.packages?.length ? r.packages : fromBarcodesOnly(barcodes)
-    } catch (e) {
-      console.error('[label-read]', e)
-      packages = fromBarcodesOnly(barcodes)
-    }
-    // A camera shot the AI judged bad (tilted / blurry / far…) whose read came back incomplete is
-    // NOT saved: the scanner asks Mau to take it again while the box is still in his hands.
-    // An upload has no second chance, so it is saved anyway (flagged for a person).
-    const issue = packages[0]?.issue
-    if (item.fromCamera && issue && issue !== 'ok' && packages.some((p) => p.needs_check)) {
-      item.issue = issue
+    const packages = await readLocally(barcodes, image)
+    // A camera shot with nothing usable on it (no tracking number AND no name line read) is NOT saved: the scanner asks
+    // for another photo while the box is still in hand. An upload has no second chance, so it is saved anyway (flagged).
+    if (item.fromCamera && !packages[0].tracking_number && !packages[0].recipient_name) {
+      item.issue = 'other'
       item.status = 'retake'
       item.prepared = null
       if (item.outboxKey) outboxDelete(item.outboxKey) // retaken: this shot is not kept
@@ -801,6 +824,7 @@ const onPick = (event) => {
   const files = [...(event.target.files || [])]
   event.target.value = ''
   if (!files.length) return
+  warmReader()
   if (!busy.value) {
     queue.value = queue.value.filter((i) => i.status === 'failed')
     batch = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -844,6 +868,7 @@ const openScanner = () => { // one batch per scanning session; finished rows fro
     batch = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   }
   scannerOpen.value = true
+  warmReader() // models + engine load while the camera starts (cached on the phone after the first time)
 }
 
 const onCapture = ({ barcodes, image, label }) => {
