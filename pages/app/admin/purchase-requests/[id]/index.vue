@@ -5,7 +5,7 @@
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
-            <NuxtLink to="/app/admin/purchase-requests" class="p-2 -ml-2 hover:bg-gray-100 rounded-lg transition-colors">
+            <NuxtLink :to="listUrl" class="p-2 -ml-2 hover:bg-gray-100 rounded-lg transition-colors">
               <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
               </svg>
@@ -722,6 +722,8 @@ definePageMeta({
 
 const route = useRoute();
 const router = useRouter();
+// back to the list as it was left (its search, filters and page), not an empty one (Alex 2026-12-09)
+const listUrl = useState("pr-list-url:admin", () => "/app/admin/purchase-requests");
 const { $customFetch, $toast } = useNuxtApp();
 const { t: createTranslations } = useLanguage();
 const user = useUser().value;
@@ -1315,7 +1317,7 @@ const confirmDelete = async () => {
         });
         $toast.success('Request deleted');
         showDeleteModal.value = false;
-        router.push('/app/admin/purchase-requests');
+        router.push(listUrl.value);
     } catch (e) {
         console.error(e);
         $toast.error('Failed to delete request');

@@ -709,9 +709,14 @@ const t = createTranslations({
 });
 const requests = ref([]);
 const loading = ref(true);
-const searchQuery = ref("");
-const statusFilter = ref("");
-const sourceFilter = ref("");
+// The list's search, filters and page live in the URL (?search=&status=&source=&page=), so the browser's back button from an
+// order returns to the same list instead of an empty search (Alex 2026-12-09)
+const route = useRoute();
+const fromQuery = (k) => (typeof route.query[k] === "string" ? route.query[k] : "");
+const listUrl = useState("pr-list-url:admin", () => "/app/admin/purchase-requests"); // the detail page's back arrow returns here
+const searchQuery = ref(fromQuery("search"));
+const statusFilter = ref(fromQuery("status"));
+const sourceFilter = ref(fromQuery("source"));
 const searchDebounce = ref(null);
 const pagination = ref({
   currentPage: 1,
@@ -769,6 +774,10 @@ const fetchRequests = async (page = 1) => {
     };
     // Reset selection on page change
     selectedRequests.value = [];
+    // keep the list in the URL (replace: no extra back-button steps)
+    router.replace({ query: { ...route.query, search: searchQuery.value || undefined, status: statusFilter.value || undefined,
+      source: sourceFilter.value || undefined, page: page > 1 ? String(page) : undefined } }).then(() => { listUrl.value = route.fullPath; });
+
   } catch (e) {
     console.error(e);
   } finally {
@@ -939,7 +948,7 @@ const bulkUpdateStatus = async () => {
   }
 };
 
-onMounted(() => fetchRequests());
+onMounted(() => fetchRequests(Number(fromQuery("page")) || 1));
 </script>
 
 <style scoped>

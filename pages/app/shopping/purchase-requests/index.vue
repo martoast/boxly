@@ -754,10 +754,15 @@ const t = createTranslations({
 });
 const requests = ref([]);
 const loading = ref(true);
-const searchQuery = ref("");
+// The list's search, filters and page live in the URL (?search=&status=&source=&page=), so the browser's back button from an
+// order returns to the same list instead of an empty search (Alex 2026-12-09)
+const route = useRoute();
+const fromQuery = (k) => (typeof route.query[k] === "string" ? route.query[k] : "");
+const listUrl = useState("pr-list-url:shopping", () => "/app/shopping/purchase-requests"); // the detail page's back arrow returns here
+const searchQuery = ref(fromQuery("search"));
 // A dashboard card opens the list already filtered (?status=quoted etc.).
-const statusFilter = ref(typeof useRoute().query.status === "string" ? useRoute().query.status : "");
-const sourceFilter = ref("");
+const statusFilter = ref(fromQuery("status"));
+const sourceFilter = ref(fromQuery("source"));
 const searchDebounce = ref(null);
 const pagination = ref({
   currentPage: 1,
@@ -815,6 +820,10 @@ const fetchRequests = async (page = 1) => {
     };
     // Reset selection on page change
     selectedRequests.value = [];
+    // keep the list in the URL (replace: no extra back-button steps)
+    router.replace({ query: { ...route.query, search: searchQuery.value || undefined, status: statusFilter.value || undefined,
+      source: sourceFilter.value || undefined, page: page > 1 ? String(page) : undefined } }).then(() => { listUrl.value = route.fullPath; });
+
   } catch (e) {
     console.error(e);
   } finally {
@@ -1011,7 +1020,7 @@ async function checkHoursSoon() {
     noHoursSoon.value = !(res?.data?.slots ?? []).some((s) => !isPast(s.date, hourOf(s.start_time)));
   } catch { noHoursSoon.value = false; }
 }
-onMounted(() => { fetchRequests(); checkHoursSoon(); });
+onMounted(() => { fetchRequests(Number(fromQuery("page")) || 1); checkHoursSoon(); });
 </script>
 
 <style scoped>

@@ -1,3 +1,14 @@
+# Compra asistida: the search survives going to an order and back (Alex 2026-12-09)
+
+## Plan
+- [x] Admin + employee (shopping) purchase-request lists: search, status, source and page read from and written to the URL
+      (router.replace), so the browser back button returns to the same list.
+- [x] The list remembers its URL (useState); the detail page's back arrow and its after-delete redirect go there (they linked
+      to the bare list URL, which dropped the search even with the URL fix).
+
+## Review
+- Root cause: the filters lived only in the page's memory; the detail page's arrow pointed at the plain list URL.
+
 # Admin orders: "Pago Pendiente" is slow (Alex 2026-12-09)
 
 ## Plan
