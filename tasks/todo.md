@@ -1,3 +1,15 @@
+# Receipts on an order at any stage — customer and admin (Alex 2026-12-09)
+
+## Plan
+- [x] API: customer POST /orders/{id}/proofs at any status, 25 MB per PDF; customer DELETE stays before processing (enforced).
+      Admin POST/DELETE /admin/orders/{id}/proofs (any status) already live.
+- [x] components/OrderProofs.vue: list + "Agregar recibo (PDF)" + remove; one file per request; PDF only, ≤25 MB.
+- [x] Customer order page and admin order page use it (the read-only lists showed only when files existed).
+
+## Review
+- The customer's items page keeps its own upload (unchanged). Removing a receipt is hidden for customers once the order is
+  processed (same rule as the API); admins can always remove.
+
 # Compra asistida: the search survives going to an order and back (Alex 2026-12-09)
 
 ## Plan
