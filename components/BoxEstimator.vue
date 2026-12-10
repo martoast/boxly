@@ -1,13 +1,39 @@
 <template>
-  <div class="rounded-3xl bg-white ring-1 ring-gray-900/5 shadow-sm p-5 sm:p-8">
+  <div class="rounded-3xl bg-white ring-1 ring-gray-900/5 shadow-sm p-4 sm:p-8">
     <div class="text-center max-w-xl mx-auto">
       <h3 class="text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900">{{ t.title }}</h3>
       <p class="mt-2 text-[15px] text-gray-500">{{ t.subtitle }}</p>
     </div>
 
-    <div class="mt-6 sm:mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-start">
-      <!-- the box, filling up -->
-      <div class="sticky top-20 z-10 lg:static bg-white rounded-2xl pb-2">
+    <div class="mt-5 sm:mt-8 grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-5 lg:gap-x-10 lg:gap-y-5 items-start">
+      <!-- 1. say it -->
+      <form class="lg:col-start-1 lg:row-start-1" @submit.prevent="ask()">
+        <div class="rounded-2xl ring-1 ring-gray-300 focus-within:ring-2 focus-within:ring-primary-500 bg-white">
+          <textarea
+            v-model="text"
+            rows="2"
+            maxlength="400"
+            enterkeyhint="go"
+            :placeholder="lines.length ? t.more : t.placeholder"
+            class="block w-full resize-none rounded-2xl border-0 bg-transparent px-4 pt-3 pb-1 text-[16px] leading-snug text-gray-900 placeholder:text-gray-400 focus:ring-0 focus:outline-none"
+            @keydown.enter.exact.prevent="ask()"
+          />
+          <div class="flex justify-end px-2 pb-2">
+            <button type="submit" :disabled="busy || !text.trim()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary-600 text-white text-[14px] font-semibold disabled:opacity-40 active:scale-[.98] transition">
+              <svg v-if="busy" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" stroke-opacity=".3" /><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
+              {{ busy ? t.busy : (lines.length ? t.add : t.go) }}
+            </button>
+          </div>
+        </div>
+        <!-- one tap to start -->
+        <div v-if="!lines.length" class="mt-3 -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap no-scrollbar">
+          <button v-for="ex in examples" :key="ex" type="button" class="shrink-0 px-3 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-[13px] text-gray-700 whitespace-nowrap" :disabled="busy" @click="ask(ex)">{{ ex }}</button>
+        </div>
+        <p v-if="error" class="mt-2 text-[13px] text-red-600">{{ error }}</p>
+      </form>
+
+      <!-- 2. the box, filling up -->
+      <div ref="boxEl" class="lg:col-start-2 lg:row-start-1 lg:row-span-2 scroll-mt-24">
         <div class="flex justify-center gap-1.5">
           <button
             v-for="b in SHOWN_BOXES"
@@ -22,7 +48,7 @@
           </button>
         </div>
 
-        <svg viewBox="0 24 320 276" class="w-full max-w-[380px] h-[200px] sm:h-[300px] lg:h-[340px] mx-auto mt-2" role="img" :aria-label="`${t.box} ${est.box.key} ${Math.min(est.pct, 999)}%`">
+        <svg viewBox="0 24 320 276" class="w-full max-w-[380px] h-[210px] sm:h-[300px] lg:h-[340px] mx-auto mt-1 transition-opacity" :class="busy ? 'animate-pulse' : ''" role="img" :aria-label="`${t.box} ${est.box.key} ${Math.min(est.pct, 999)}%`">
           <!-- inside walls -->
           <polygon :points="g.back" fill="#b8874f" />
           <polygon :points="g.left" fill="#a87a45" />
@@ -46,7 +72,6 @@
           <rect :x="g.x0 + g.fw / 2 - 7" :y="g.y0 - g.fh" width="14" :height="g.fh * 0.22" fill="#c8965a" fill-opacity=".45" />
           <text v-if="!est.units" :x="g.x0 + g.fw / 2" :y="g.y0 - g.fh / 2" text-anchor="middle" class="fill-gray-500 text-[13px] font-medium">{{ t.empty }}</text>
         </svg>
-
         <!-- the answer -->
         <div class="text-center mt-1">
           <p class="text-[13px] text-gray-500">{{ t.box }} {{ est.box.key }} · ${{ (price * (est.boxes > 1 ? est.boxes : 1)).toLocaleString('en-US') }} MXN<span v-if="est.boxes > 1"> ({{ est.boxes }} {{ t.boxesWord }})</span></p>
@@ -56,35 +81,41 @@
           <p class="mt-2 text-[17px] font-semibold" :class="est.fits ? 'text-gray-900' : 'text-red-600'">{{ headline }}</p>
           <p class="mt-0.5 text-[13px] text-gray-500 min-h-[20px]">{{ detail }}</p>
         </div>
-      </div>
-
-      <!-- what they have: tap to add -->
-      <div>
-        <div class="grid grid-cols-2 gap-2">
-          <div
-            v-for="it in ESTIMATE_ITEMS"
-            :key="it.key"
-            class="flex items-center rounded-xl ring-1 transition-colors"
-            :class="counts[it.key] ? 'ring-gray-300 bg-gray-50' : 'ring-gray-200'"
-          >
-            <button type="button" class="flex-1 min-w-0 flex items-center gap-2 pl-3 pr-1 py-2.5 text-left" @click="add(it.key, 1)">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: it.color }" />
-              <span class="text-[13px] leading-tight text-gray-800">{{ it[language] || it.es }}</span>
-            </button>
-            <template v-if="counts[it.key]">
-              <span class="text-[13px] font-semibold text-gray-900 tabular-nums">{{ counts[it.key] }}</span>
-              <button type="button" class="px-2.5 py-2.5 text-gray-400 hover:text-gray-700" :aria-label="t.less" @click="add(it.key, -1)">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.5" d="M5 12h14" /></svg>
-              </button>
-            </template>
-            <span v-else class="px-3 text-gray-300 text-[16px] leading-none">+</span>
-          </div>
+        <!-- things no box takes -->
+        <div v-if="est.freight.length" class="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-[13px] text-red-700 text-center">
+          {{ t.freight }} <span class="font-semibold">{{ est.freight.map((l) => l.name).join(', ') }}</span>.
+          <a :href="waLink" target="_blank" rel="noopener" class="underline font-semibold">{{ t.whatsapp }}</a>
         </div>
-        <div class="mt-4 flex items-center justify-between gap-3">
-          <button type="button" class="text-[13px] text-gray-500 hover:text-gray-800" @click="clear">{{ t.clear }}</button>
-          <NuxtLink :to="ctaLink" class="inline-flex items-center px-5 py-2.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-[14px] font-semibold transition-colors active:scale-[.98]">
+        <div v-if="lines.length" class="mt-4 flex justify-center">
+          <NuxtLink :to="ctaLink" class="inline-flex items-center px-6 py-3 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-[15px] font-semibold transition-colors active:scale-[.98]">
             {{ t.choose }} {{ est.box.key }}
           </NuxtLink>
+        </div>
+      </div>
+
+      <!-- 3. what it understood — fixed with a tap -->
+      <div class="lg:col-start-1 lg:row-start-2">
+        <ul v-if="lines.length" class="space-y-1.5">
+          <li v-for="(l, i) in lines" :key="i" class="flex items-center gap-2 rounded-xl ring-1 ring-gray-200 pl-3 pr-1 py-1">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: l.unboxable ? '#ef4444' : LINE_COLORS[i % LINE_COLORS.length] }" />
+            <span class="flex-1 min-w-0 text-[14px] text-gray-800 truncate">{{ l.name }}</span>
+            <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.less" @click="bump(i, -1)">−</button>
+            <span class="w-7 text-center text-[14px] font-semibold tabular-nums">{{ l.quantity }}</span>
+            <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.plus" @click="bump(i, 1)">+</button>
+            <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-400 hover:bg-gray-100" :aria-label="t.remove" @click="removeLine(i)">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </li>
+        </ul>
+        <div class="mt-3 flex items-center justify-between gap-3 text-[13px]">
+          <button type="button" class="font-medium text-primary-600 hover:text-primary-700" @click="showList = !showList">{{ showList ? t.hideList : t.list }}</button>
+          <button v-if="lines.length" type="button" class="text-gray-500 hover:text-gray-800" @click="clear">{{ t.clear }}</button>
+        </div>
+        <!-- for people who would rather not type -->
+        <div v-if="showList" class="mt-3 grid grid-cols-2 gap-2">
+          <button v-for="it in ESTIMATE_ITEMS" :key="it.key" type="button" class="flex items-center justify-between gap-2 rounded-xl ring-1 ring-gray-200 hover:bg-gray-50 px-3 py-2.5 text-left text-[13px] leading-tight text-gray-800" @click="addTile(it)">
+            <span>{{ it[language] || it.es }}</span><span class="text-gray-400 text-[16px] leading-none">+</span>
+          </button>
         </div>
         <p class="mt-4 text-[12px] text-gray-500">{{ t.note }}</p>
       </div>
@@ -94,40 +125,91 @@
 
 <script setup>
 /**
- * ¿QUÉ CAJA NECESITO? — tap what you have, watch the box fill (Alex 2026-12-10). The maths is utils/boxEstimate.ts, which reads
- * the AI search's own box model, so this, the cards and the chat agree. The box is drawn to each size's real proportions at one
- * scale, so an S looks small next to an XL.
+ * ¿QUÉ CAJA NECESITO? — say what you are buying, watch the box fill (Alex 2026-12-10: "super simple… with AI where you just say in
+ * natural language… think about phones"). /api/box-estimate turns the words into lines; utils/boxEstimate.ts sizes them with the AI
+ * search's own box model, so this, the cards and the chat agree. Lines are fixed with − / + / × (no new AI call); the tiles stay
+ * behind "elegir de la lista" for people who would rather not type. The box is drawn to each size's real proportions at one scale.
  */
-import { ESTIMATE_ITEMS, SHOWN_BOXES, estimate } from '~/utils/boxEstimate'
+import { ESTIMATE_ITEMS, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor } from '~/utils/boxEstimate'
 
 defineProps({ ctaLink: { type: String, default: '/register' } })
 
 const { t: createTranslations, language } = useLanguage()
 const t = createTranslations({
   title: { es: '¿Qué caja necesito?', en: 'Which box do I need?' },
-  subtitle: { es: 'Toca lo que vas a comprar y mira cómo se llena tu caja. Lo voluminoso ocupa más que lo que cuenta.', en: 'Tap what you are buying and watch your box fill. Bulky things take more room than their count.' },
+  subtitle: { es: 'Escribe lo que vas a comprar y te decimos qué caja necesitas.', en: 'Type what you are buying and we tell you which box you need.' },
+  placeholder: { es: 'Ej: 10 playeras, 3 sudaderas, 2 pares de tenis y una mochila', en: 'E.g. 10 T-shirts, 3 hoodies, 2 pairs of sneakers and a backpack' },
+  more: { es: 'Agregar algo más…', en: 'Add something else…' },
+  go: { es: 'Calcular', en: 'Calculate' },
+  add: { es: 'Agregar', en: 'Add' },
+  busy: { es: 'Calculando…', en: 'Calculating…' },
   box: { es: 'Caja', en: 'Box' },
   boxesWord: { es: 'cajas', en: 'boxes' },
-  empty: { es: 'Toca lo que tienes →', en: 'Tap what you have →' },
+  empty: { es: 'Vacía', en: 'Empty' },
   full: { es: 'llena', en: 'full' },
   clear: { es: 'Vaciar', en: 'Clear' },
   less: { es: 'Quitar uno', en: 'Remove one' },
+  plus: { es: 'Agregar uno', en: 'Add one' },
+  remove: { es: 'Quitar', en: 'Remove' },
+  list: { es: 'O elige de la lista', en: 'Or pick from the list' },
+  hideList: { es: 'Ocultar lista', en: 'Hide list' },
   choose: { es: 'Elegir Caja', en: 'Choose Box' },
+  freight: { es: 'No cabe en ninguna caja:', en: 'Does not fit any box:' },
+  whatsapp: { es: 'Escríbenos por WhatsApp', en: 'Message us on WhatsApp' },
+  error: { es: 'No pudimos calcular, intenta otra vez.', en: 'Could not calculate, try again.' },
   note: { es: 'Estimación aproximada: depende de cómo se empaque. Los tenis cuentan con su caja. El límite es por volumen o peso, lo que llegue primero.', en: 'Rough estimate: it depends on packing. Sneakers count with their box. The limit is volume or weight, whichever comes first.' },
 })
+const examples = computed(() => (language.value === 'en'
+  ? ['8 T-shirts and 2 pairs of sneakers', '5 hoodies and a backpack', '3 perfumes, 6 body mists and 4 candles', '20 jeans and 10 hoodies']
+  : ['8 playeras y 2 pares de tenis', '5 sudaderas y una mochila', '3 perfumes, 6 body mist y 4 velas', '20 jeans y 10 sudaderas']))
 
 const { prices, load } = useBoxPrices()
 onMounted(() => { load() })
 
-// a common first box, so the visual is never blank
-const counts = reactive({ tee: 6, jeans: 2, shoes: 1 })
+const lines = ref([])
+const text = ref('')
+const busy = ref(false)
+const error = ref('')
+const showList = ref(false)
 const view = ref(null) // a size the customer tapped to look at; null = the one that fits
-const add = (key, n) => { counts[key] = Math.max(0, (counts[key] || 0) + n); view.value = null }
-const clear = () => { for (const k of Object.keys(counts)) counts[k] = 0; view.value = null }
+const boxEl = ref(null)
 
-const est = computed(() => estimate(counts, view.value))
+// same thing twice = one line with both quantities
+function merge(items) {
+  for (const it of items) {
+    const same = lines.value.find((l) => l.name.toLowerCase() === it.name.toLowerCase() && l.arch === it.arch)
+    if (same) same.quantity = Math.min(500, same.quantity + it.quantity)
+    else lines.value.push({ ...it })
+  }
+  view.value = null
+}
+async function ask(said) {
+  const words = String(said ?? text.value).trim()
+  if (!words || busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const r = await $fetch('/api/box-estimate', { method: 'POST', body: { text: words } })
+    if (!r?.items?.length) throw new Error('empty')
+    merge(r.items)
+    text.value = ''
+    // on a phone the box is below the text box: bring it into view
+    if (boxEl.value && window.innerWidth < 1024) nextTick(() => boxEl.value.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  } catch {
+    error.value = t.value.error
+  } finally {
+    busy.value = false
+  }
+}
+const bump = (i, n) => { const l = lines.value[i]; l.quantity = Math.max(1, Math.min(500, l.quantity + n)); view.value = null }
+const removeLine = (i) => { lines.value.splice(i, 1); view.value = null }
+const clear = () => { lines.value = []; view.value = null }
+const addTile = (it) => merge([lineFor(it[language.value] || it.es, 1, it.arch)])
+
+const est = computed(() => estimateLines(lines.value, view.value))
 const price = computed(() => prices.value[est.value.box.key] || 0)
 const isEs = computed(() => language.value !== 'en')
+const waLink = computed(() => `https://wa.me/16195591910?text=${encodeURIComponent(isEs.value ? `Hola! Quiero enviar: ${est.value.freight.map((l) => l.name).join(', ')}` : `Hi! I want to ship: ${est.value.freight.map((l) => l.name).join(', ')}`)}`)
 
 const headline = computed(() => {
   const e = est.value
@@ -152,8 +234,7 @@ const target = computed(() => {
   const e = est.value
   // the long side faces us, the short one is the depth
   const o = { l: Math.max(e.box.dims.l, e.box.dims.w), w: Math.min(e.box.dims.l, e.box.dims.w), h: e.box.dims.h, usable: e.box.usable }
-  for (const it of ESTIMATE_ITEMS) o[it.key] = 0
-  for (const L of e.layers) o[L.key] = L.units
+  for (const L of e.layers) o['u' + L.key] = L.units
   return o
 })
 const shown = reactive({ ...target.value })
@@ -179,8 +260,8 @@ const g = computed(() => {
   const layers = []
   let y = y0
   const cap = y0 - fh * 1.3
-  for (const it of ESTIMATE_ITEMS) {
-    const u = shown[it.key]
+  for (const it of est.value.layers) {
+    const u = shown['u' + it.key] ?? 0
     if (!(u > 0.001)) continue
     const h = Math.min(y - cap, (u / shown.usable) * fh)
     if (h <= 0) break
@@ -200,3 +281,8 @@ const g = computed(() => {
   }
 })
 </script>
+
+<style scoped>
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+</style>

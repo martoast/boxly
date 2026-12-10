@@ -1,6 +1,6 @@
 // The public box estimator reads the AI search's box model — these pin the answers a customer sees.
 import assert from 'node:assert/strict'
-import { estimate, boxCapacity, ESTIMATE_ITEMS, SHOWN_BOXES } from './boxEstimate.ts'
+import { estimate, estimateLines, parseItems, lineFor, boxCapacity, ESTIMATE_ITEMS, SHOWN_BOXES } from './boxEstimate.ts'
 let pass = 0; const ok = (n, c) => { assert.ok(c, n); console.log('  ✓ ' + n); pass++ }
 
 ok('the four shown sizes, no XS and no half sizes', SHOWN_BOXES.map((b) => b.key).join() === 'S,M,L,XL')
@@ -31,4 +31,22 @@ ok('room left is said in playeras', estimate({}).teesLeft === 15)
 ok('XL card: ~70 playeras, ~45 sudaderas, ~14 pares', JSON.stringify(boxCapacity('XL')).includes('"tees":70,"bulky":45,"pairs":14'))
 ok('L card shows the Stripe dimensions', boxCapacity('L').dims === '67 × 42 × 40 cm')
 ok('S card: ~15 playeras, 3 pares', boxCapacity('S').tees === 15 && boxCapacity('S').pairs === 3)
+// The plain parser (when the AI cannot answer): numbers, number words, "pares de", English.
+{
+  const p = parseItems('10 playeras, 3 sudaderas y una mochila')
+  ok('parser: three lines with their quantities', p.map((l) => `${l.quantity} ${l.name}`).join(' | ') === '10 Playeras | 3 Sudaderas | 1 Mochila')
+  ok('parser: sizes come from boxMath', p[0].arch === 'flat_soft' && p[1].arch === 'medium_soft')
+  ok('parser: a backpack is bulky, as the AI says', p[2].arch === 'bulky_soft')
+  const q = parseItems('quiero 2 pares de tenis y dos jeans')
+  ok('parser: "2 pares de tenis" is 2 boxed pairs', q[0].quantity === 2 && q[0].arch === 'shoes' && q[1].quantity === 2)
+  ok('parser: English too', parseItems('5 hoodies and two sneakers').map((l) => l.quantity).join() === '5,2')
+  ok('parser: an empty text is nothing', parseItems('  ').length === 0)
+}
+// Lines: freight is not in the box, weight still counts, the AI's archetype is used unless the name is freight.
+{
+  const e = estimateLines([lineFor('Colchón matrimonial', 1, 'bulky_soft'), lineFor('Playera', 4, 'flat_soft')])
+  ok('a mattress is reported, not packed', e.freight.length === 1 && e.box.key === 'S' && e.units < 2)
+  ok('a bowling ball weighs 7 kg even when called small', lineFor('Bowling ball', 1, 'rigid_small').kg === 7)
+  ok('tile counts and lines give the same box', estimate({ hoodie: 50 }).box.key === estimateLines([lineFor('Sudadera', 50, 'medium_soft')]).box.key)
+}
 console.log(`\n${pass} passed`)

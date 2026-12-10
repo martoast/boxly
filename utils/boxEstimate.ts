@@ -4,7 +4,7 @@
 // count does. The estimator lets them tap what they have and watch a box fill. It reads the SAME model as the AI search's box
 // card (server/utils/boxMath.ts: shoe-units ~8 L each, a usable volume and a weight limit per box) so the site, the cards and
 // the chat can never give three different answers. The card capacities come from here too.
-import { ARCHETYPE_VOL, ARCHETYPE_KG, BOX_TIERS, fitTier } from '../server/utils/boxMath.ts'
+import { ARCHETYPE_VOL, ARCHETYPE_KG, BOX_TIERS, DEFAULT_VOL, fitTier, archetypeOf, itemKg, isUnboxable } from '../server/utils/boxMath.ts'
 
 // What a customer can tap, each mapped to a boxMath archetype. Backpacks, bags and thick coats keep their shape, so they are
 // bulky_soft, not the medium_soft a folded hoodie is.
@@ -33,19 +33,33 @@ export const SHOWN_BOXES = BOX_TIERS.filter((b) => DIMS[b.key]).map((b) => ({ ..
 export type ShownBox = typeof SHOWN_BOXES[number]
 
 const TEE = ARCHETYPE_VOL.flat_soft
-const itemOf = (key: string) => ESTIMATE_ITEMS.find((i) => i.key === key)
 
-/** How full each box is for these counts, and which one to use. `view` = a size the customer chose to look at instead. */
-export function estimate(counts: Record<string, number>, view?: string | null) {
+// One thing the customer has: from the AI reading their words, the plain parser, or a tile. Volume always comes from boxMath by
+// archetype; kg per unit too (itemKg, so a bowling ball weighs what it weighs).
+export type EstimateLine = { name: string, quantity: number, arch: string | null, kg: number, unboxable?: boolean }
+
+export const LINE_COLORS = ['#60a5fa', '#a78bfa', '#f97316', '#10b981', '#f472b6', '#2563eb', '#fbbf24', '#7c3aed', '#34d399', '#fb7185']
+
+/** A line for a name, sized by boxMath. `arch` = what the AI or the tile said; a name boxMath knows is freight still wins. */
+export function lineFor(name: string, quantity: number, arch?: string | null): EstimateLine {
+  const a = archetypeOf(name, arch && ARCHETYPE_VOL[arch] !== undefined ? arch : null)
+  return { name: String(name).slice(0, 60), quantity: Math.min(500, Math.max(1, Math.round(Number(quantity) || 1))), arch: a, kg: itemKg(name, a), unboxable: isUnboxable(name, a) }
+}
+
+/** How full each box is for these lines, and which one to use. `view` = a size the customer chose to look at instead. */
+export function estimateLines(lines: EstimateLine[], view?: string | null) {
   let units = 0, kg = 0
   const layers: { key: string, color: string, units: number }[] = []
-  for (const it of ESTIMATE_ITEMS) {
-    const n = Math.max(0, Math.floor(Number(counts[it.key]) || 0))
-    if (!n) continue
-    units += ARCHETYPE_VOL[it.arch] * n
-    kg += ARCHETYPE_KG[it.arch] * n
-    layers.push({ key: it.key, color: it.color, units: ARCHETYPE_VOL[it.arch] * n })
-  }
+  const freight: EstimateLine[] = []
+  lines.forEach((l, i) => {
+    const n = Math.max(0, Math.floor(Number(l.quantity) || 0))
+    if (!n) return
+    if (l.unboxable) { freight.push(l); return } // no box takes it: said by name, never drawn inside
+    const u = (l.arch ? ARCHETYPE_VOL[l.arch] : DEFAULT_VOL) * n
+    units += u
+    kg += (Number(l.kg) || 0) * n
+    layers.push({ key: String(i), color: LINE_COLORS[i % LINE_COLORS.length], units: u })
+  })
   const xl = SHOWN_BOXES[SHOWN_BOXES.length - 1]
   // Past the biggest box (volume with the packers' 15% squeeze, or weight) it is more than one box.
   const boxes = Math.max(1, Math.ceil(Math.max(units / (xl.usable * 1.15), kg / xl.max_kg)))
@@ -57,11 +71,41 @@ export function estimate(counts: Record<string, number>, view?: string | null) {
   // Room left, said in playeras: by space and by weight, whichever runs out first.
   const teesLeft = Math.max(0, Math.floor(Math.min((box.usable - units) / TEE, (box.max_kg - kg) / ARCHETYPE_KG.flat_soft)))
   return {
-    units, kg: Math.round(kg * 10) / 10, layers, box, fit, boxes, volPct, kgPct, pct,
+    units, kg: Math.round(kg * 10) / 10, layers, freight, box, fit, boxes, volPct, kgPct, pct,
     limitedBy: kgPct > volPct ? 'weight' : 'volume',
     fits: units <= box.usable * 1.15 && kg <= box.max_kg,
     teesLeft,
   }
+}
+
+/** The tile counts ({ tee: 6, … }) as lines. */
+export function estimate(counts: Record<string, number>, view?: string | null) {
+  return estimateLines(ESTIMATE_ITEMS.filter((it) => counts[it.key] > 0).map((it) => ({ ...lineFor(it.es, counts[it.key], it.arch), arch: it.arch, kg: ARCHETYPE_KG[it.arch] })), view)
+}
+
+// ── the plain parser: what answers when the AI cannot (no key, the per-visitor limit, a model error) ──
+const NUM: Record<string, number> = { un: 1, una: 1, uno: 1, unos: 2, unas: 2, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20 }
+
+/** "10 playeras, 3 sudaderas y una mochila" → lines. Unknown words keep the average size (DEFAULT_VOL). */
+export function parseItems(text: string): EstimateLine[] {
+  const out: EstimateLine[] = []
+  for (let chunk of String(text || '').slice(0, 400).split(/\s*(?:,|;|\+|\n|\by\b|\be\b|\band\b)\s*/i)) {
+    chunk = chunk.trim().replace(/^(?:quiero|tengo|voy a (?:comprar|traer|mandar)|comprar|traer|necesito|i want|i have)\s+/i, '')
+    if (!chunk) continue
+    let qty = 1
+    const m = /^(\d{1,3})\s*(?:x\s*)?(.+)$/i.exec(chunk) || /^(.+?)\s*x\s*(\d{1,3})$/i.exec(chunk)
+    if (m) { const [a, b] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]; qty = Number(a); chunk = b }
+    else {
+      const w = /^(\p{L}+)\s+(.+)$/u.exec(chunk)
+      if (w && NUM[w[1].toLowerCase()] !== undefined) { qty = NUM[w[1].toLowerCase()]; chunk = w[2] }
+    }
+    chunk = chunk.replace(/^(?:pares?|pairs?)\s+(?:de\s+|of\s+)?/i, '').replace(/^de\s+/i, '').trim()
+    if (!/\p{L}{2}/u.test(chunk)) continue
+    // backpacks and handbags keep their shape: bulky, as the AI and the tiles size them
+    const shaped = /mochila|backpack|\bbols[ao]s?\b|handbag|purse|\bbags?\b/i.test(chunk) ? 'bulky_soft' : null
+    out.push(lineFor(chunk.charAt(0).toUpperCase() + chunk.slice(1), qty, shaped))
+  }
+  return out.slice(0, 30)
 }
 
 // About how many of one thing fill a box, rounded DOWN to a friendly number so the cards never promise more than fits.
@@ -78,4 +122,3 @@ export function boxCapacity(key: string) {
   }
 }
 
-export const estimateItem = itemOf
