@@ -161,8 +161,9 @@ const translations = {
     en: 'Sitemap'
   },
   copyright: {
-    es: '© 2025 Boxly - Todos los derechos reservados.',
-    en: '© 2025 Boxly - All rights reserved.'
+    // the current year, never typed in (it said 2025 until Dec 2026)
+    es: `© ${new Date().getFullYear()} Boxly - Todos los derechos reservados.`,
+    en: `© ${new Date().getFullYear()} Boxly - All rights reserved.`
   },
   followOn: {
     es: 'Síguenos en',
