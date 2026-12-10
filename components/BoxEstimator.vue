@@ -96,17 +96,25 @@
       <!-- 3. what it understood — fixed with a tap -->
       <div class="lg:col-start-1 lg:row-start-2">
         <ul v-if="lines.length" class="space-y-1.5">
-          <li v-for="(l, i) in lines" :key="i" class="flex items-center gap-2 rounded-xl ring-1 ring-gray-200 pl-3 pr-1 py-1">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: l.unboxable ? '#ef4444' : LINE_COLORS[i % LINE_COLORS.length] }" />
-            <span class="flex-1 min-w-0 text-[14px] text-gray-800 truncate">{{ l.name }}</span>
-            <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.less" @click="bump(i, -1)">−</button>
-            <span class="w-7 text-center text-[14px] font-semibold tabular-nums">{{ l.quantity }}</span>
-            <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.plus" @click="bump(i, 1)">+</button>
+          <li v-for="(l, i) in lines" :key="i" class="flex items-center gap-2 rounded-xl ring-1 pl-3 pr-1 py-1" :class="l.unboxable ? 'ring-red-100 bg-gray-50' : 'ring-gray-200'">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: l.unboxable ? '#d1d5db' : LINE_COLORS[i % LINE_COLORS.length] }" />
+            <span class="flex-1 min-w-0 text-[14px] truncate" :class="l.unboxable ? 'text-gray-400' : 'text-gray-800'">{{ l.name }}</span>
+            <!-- not in the box, so not counted: tagged, only removable -->
+            <span v-if="l.unboxable" class="shrink-0 px-2 py-0.5 rounded-full bg-red-50 text-[11px] font-semibold text-red-600">{{ t.noBox }}</span>
+            <template v-else>
+              <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.less" @click="bump(i, -1)">−</button>
+              <span class="w-7 text-center text-[14px] font-semibold tabular-nums">{{ l.quantity }}</span>
+              <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.plus" @click="bump(i, 1)">+</button>
+            </template>
             <button type="button" class="w-9 h-9 grid place-items-center rounded-full text-gray-400 hover:bg-gray-100" :aria-label="t.remove" @click="removeLine(i)">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           </li>
         </ul>
+        <form v-if="lines.length" class="lg:hidden mt-2 flex items-center gap-2 rounded-xl ring-1 ring-gray-300 focus-within:ring-2 focus-within:ring-primary-500 pl-3 pr-1 py-1" @submit.prevent="ask()">
+          <input v-model="text" type="text" maxlength="400" enterkeyhint="go" :placeholder="t.more" class="flex-1 min-w-0 border-0 bg-transparent p-0 py-1.5 text-[16px] text-gray-900 placeholder:text-gray-400 focus:ring-0 focus:outline-none">
+          <button type="submit" :disabled="busy || !text.trim()" class="shrink-0 px-3.5 py-1.5 rounded-full bg-primary-600 text-white text-[13px] font-semibold disabled:opacity-40">{{ busy ? t.busy : t.add }}</button>
+        </form>
         <div class="mt-3 flex items-center justify-between gap-3 text-[13px]">
           <button type="button" class="font-medium text-primary-600 hover:text-primary-700" @click="showList = !showList">{{ showList ? t.hideList : t.list }}</button>
           <button v-if="lines.length" type="button" class="text-gray-500 hover:text-gray-800" @click="clear">{{ t.clear }}</button>
@@ -155,6 +163,7 @@ const t = createTranslations({
   hideList: { es: 'Ocultar lista', en: 'Hide list' },
   choose: { es: 'Elegir Caja', en: 'Choose Box' },
   freight: { es: 'No cabe en ninguna caja:', en: 'Does not fit any box:' },
+  noBox: { es: 'No cabe en caja', en: 'No box fits' },
   whatsapp: { es: 'Escríbenos por WhatsApp', en: 'Message us on WhatsApp' },
   error: { es: 'No pudimos calcular, intenta otra vez.', en: 'Could not calculate, try again.' },
   note: { es: 'Estimación aproximada: depende de cómo se empaque. Los tenis cuentan con su caja. El límite es por volumen o peso, lo que llegue primero.', en: 'Rough estimate: it depends on packing. Sneakers count with their box. The limit is volume or weight, whichever comes first.' },
@@ -277,7 +286,7 @@ const g = computed(() => {
     left: pts([x0, y0 - fh], [x0 + dx, y0 - fh - dy], [x0 + dx, y0 - dy], [x0, y0]),
     right: pts([x0 + fw, y0], [x0 + fw, y0 - fh], [x0 + fw + dx, y0 - fh - dy], [x0 + fw + dx, y0 - dy]),
     backFlap: pts([x0 + dx, y0 - fh - dy], [x0 + fw + dx, y0 - fh - dy], [x0 + fw + dx - 6, y0 - fh - dy - flap], [x0 + dx + 6, y0 - fh - dy - flap]),
-    rightFlap: pts([x0 + fw, y0 - fh], [x0 + fw + dx, y0 - fh - dy], [x0 + fw + dx + flap * 0.55, y0 - fh - dy - flap * 0.35], [x0 + fw + flap * 0.55, y0 - fh - flap * 0.35]),
+    rightFlap: pts([x0 + fw, y0 - fh], [x0 + fw + dx, y0 - fh - dy], [x0 + fw + dx + flap * 0.35, y0 - fh - dy - flap * 0.8], [x0 + fw + flap * 0.35, y0 - fh - flap * 0.8]),
   }
 })
 </script>
