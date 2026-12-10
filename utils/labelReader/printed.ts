@@ -47,6 +47,7 @@ export function validPrinted(c: string, labelText: string): PrintedTracking | nu
   const lt = labelText.toUpperCase();
   if (/^[CD]\d{14}$/.test(c) && /ONTRAC/.test(lt)) return { tracking: c, carrier: "ontrac", why: "carrier_named" };
   if (/^1LS[0-9A-Z]{9,}$/.test(c) && /LASER\s*SHIP|LSO\b/.test(lt)) return { tracking: c, carrier: "lasership", why: "carrier_named" };
+  if (/^SPX[A-Z]{3}\d{10,14}$/.test(c) && /SPEED\s*X/.test(lt)) return { tracking: c, carrier: "speedx", why: "carrier_named" };
   return null;
 }
 

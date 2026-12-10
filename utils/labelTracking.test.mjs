@@ -77,6 +77,7 @@ test('carriers seen on real labels 2026-12-08 (barcode decoded, number lost)', (
   assert.deepEqual(trackingFrom('GFUS01079434352132'), { tracking: 'GFUS01079434352132', carrier: 'gofo' })
   assert.deepEqual(trackingFrom('JT22460744000795'), { tracking: 'JT22460744000795', carrier: 'jt' })
   assert.deepEqual(trackingFrom('LT147748213SG'), { tracking: 'LT147748213SG', carrier: 'intl_post' })
+  assert.deepEqual(trackingFrom('SPXSAN138403709665'), { tracking: 'SPXSAN138403709665', carrier: 'speedx' }) // QR and Code 128 both
   assert.equal(trackingFrom('10000000000144953188'), null, 'a Veho routing number is not a tracking')
   assert.equal(trackingFrom('27601258511913'), null, 'a store carton number is not a tracking')
   assert.equal(trackingFrom('12345678901234567'), null, 'digits only are never Veho hex')

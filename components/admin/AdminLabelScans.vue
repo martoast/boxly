@@ -695,8 +695,12 @@ const readLocally = async (barcodes, image) => {
       // No barcode tracking: an OCR'd number that IS a decoded barcode (1 edit) is that exact barcode; else a printed number that
       // passes its carrier's check. USPS / FedEx check digits caught every one-digit misread on the gold numbers (0/688, 1/270);
       // UPS's lets ~1 in 5 through (3↔8 at even positions) and OnTrac / LaserShip have none — those are saved FLAGGED for a person.
-      const exact = !pick && r.printed_matches_barcode ? trackingFrom(r.printed_matches_barcode) : null
+      // A carrier with no pattern yet (SpeedX, 2026-12-10: both codes decoded, the number was thrown away and the camera asked for
+      // a retake forever): the barcode the print matches is still the exact number — saved, flagged so a person checks it.
+      const raw = !pick && r.printed_matches_barcode ? r.printed_matches_barcode.replace(/[\x00-\x1f\s]+/g, '') : null
+      const exact = raw ? trackingFrom(raw) : null
       if (exact) printed = { tracking: exact.tracking, carrier: exact.carrier, trusted: true }
+      else if (raw) printed = { tracking: raw, carrier: null, trusted: false }
       else if (!pick && r.printed_tracking) printed = { tracking: r.printed_tracking, carrier: r.printed_carrier, trusted: r.printed_why === 'check_digit' && ['usps', 'fedex'].includes(r.printed_carrier) }
     }
   } catch (e) {

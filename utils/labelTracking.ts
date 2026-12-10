@@ -51,6 +51,7 @@ export function trackingFrom(raw: string): Tracking | null {
   if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(s)) return { tracking: s, carrier: 'intl_post' } // UPU S10: LT147748213SG (Singapore Post)
   if (/^MI\d{18}$/.test(s)) return { tracking: s, carrier: 'ups_mi' } // UPS Mail Innovations
   if (/^SWX\d{18}$/.test(s)) return { tracking: s, carrier: 'swiftx' }
+  if (/^SPX[A-Z]{3}\d{10,14}$/.test(s)) return { tracking: s, carrier: 'speedx' } // SPXSAN138403709665 (Darc Sport, 2026-12-10)
   return null
 }
 
