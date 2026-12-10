@@ -141,6 +141,10 @@ const MIN_SHARP = 1400 // blurry photos scored < 1,400, sharp ones 2,000–13,00
 const MIN_BARCODE = 0.02 // a barcode-shaped block ≥ 2% of the frame = a shipping label, close (close-ups ≥ 2.5%)
 const SEEN_BARCODE = 0.006 // smaller than that = no label in view; in between = a label, but far
 const NEW_VIEW = 45 // change vs the captured frame that means "a different label now" (hand shake stays below)
+// STUCK ON GREEN (Mau, San Diego, 2026-12-10: "it wouldn't scan more than one, like stuck on green"): going straight from one
+// label to the next on look-alike boxes never changed the picture enough, nor lost the label, so the finder stayed on "next"
+// for good. After this long it shoots again anyway; a box shot twice comes back as "Ya escaneada", never saved twice.
+const REARM_MS = 3000
 const STEADY_FRAMES = 2 // two passing frames in a row (~0.2 s) — not one lucky frame
 
 const video = ref(null)
@@ -182,6 +186,7 @@ let shotThumb = null // the captured frame's thumbnail — for "is this a new la
 let steady = 0
 let lost = 0 // frames in a row with no label
 let armed = true // false right after a capture, until the next label shows up
+let shotAt = 0
 
 function show(s, ms = 0) {
   status.value = s
@@ -256,6 +261,7 @@ async function capture() {
     capturedCount.value++
     armed = false
     shotThumb = prevThumb
+    shotAt = Date.now()
     steady = 0
     show('captured', 1200)
     feedback()
@@ -295,7 +301,7 @@ function analyse() {
   const img = ctx.getImageData(0, 0, work.width, work.height)
   const t = thumb(img)
   prevThumb = t
-  if (!armed && diff(t, shotThumb) > NEW_VIEW) { armed = true } // moved on to another label
+  if (!armed && (diff(t, shotThumb) > NEW_VIEW || Date.now() - shotAt > REARM_MS)) { armed = true } // moved on to another label, or waited long enough
   const r = findLabel(cv, img, view)
 
   if (!r) {
