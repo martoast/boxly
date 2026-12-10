@@ -36,15 +36,16 @@
           <div class="mt-5">
             <p class="text-[11.5px] text-gray-500">Precio de la caja</p>
             <p class="mt-1 text-[30px] font-semibold tracking-tight text-gray-900 leading-none">${{ b.price.toLocaleString('en-US') }}<span class="text-[13px] font-medium text-gray-500 ml-1">MXN</span></p>
-            <p class="mt-1.5 text-[12.5px] text-gray-500">≈ ${{ b.perItem }} por artículo</p>
+            <p class="mt-1.5 text-[12.5px] text-gray-500">≈ ${{ b.perItem }} por playera</p>
           </div>
 
           <!-- capacity — APPROXIMATE examples of what fits (this is what varies) -->
           <div class="mt-5 border-t border-gray-100 pt-4">
             <p class="text-[11px] text-gray-500 mb-2.5">Cuánto le cabe (aprox.)</p>
             <ul class="space-y-2.5 text-[13.5px]">
-              <li class="flex items-center justify-between"><span class="text-gray-500">Prendas</span><span class="font-medium text-gray-900">~{{ b.garments }}</span></li>
-              <li class="flex items-center justify-between"><span class="text-gray-500">Pares de tenis</span><span class="font-medium text-gray-900">~{{ b.pairs }}</span></li>
+              <li class="flex items-center justify-between"><span class="text-gray-500">Playeras</span><span class="font-medium text-gray-900">~{{ b.tees }}</span></li>
+              <li class="flex items-center justify-between"><span class="text-gray-500">Sudaderas o jeans</span><span class="font-medium text-gray-900">~{{ b.bulky }}</span></li>
+              <li class="flex items-center justify-between"><span class="text-gray-500">Pares de tenis (en caja)</span><span class="font-medium text-gray-900">~{{ b.pairs }}</span></li>
               <li class="flex items-center justify-between"><span class="text-gray-500">Peso máximo</span><span class="font-medium text-gray-900">{{ b.maxKg }} kg</span></li>
             </ul>
           </div>
@@ -64,6 +65,11 @@
       <p class="mt-5 text-center text-[12.5px] text-gray-500 max-w-xl mx-auto">
         El límite de cada caja es por <span class="text-gray-500">volumen o peso</span> — lo que se alcance primero. Las cantidades son aproximadas.
       </p>
+
+      <!-- which box: tap what you have, watch it fill -->
+      <div id="que-caja" class="mt-10">
+        <BoxEstimator cta-link="/app/orders/create" />
+      </div>
 
       <!-- AI CTA -->
       <div class="mt-8 text-center">
@@ -99,6 +105,7 @@
 
 <script setup>
 import { reactive, computed, onMounted } from 'vue'
+import { boxCapacity } from '~/utils/boxEstimate'
 
 definePageMeta({
   layout: 'app',
@@ -144,20 +151,20 @@ const ICONS = {
   home: 'M4 11l8-7 8 7M6 9.5V19a1 1 0 001 1h3v-5h4v5h3a1 1 0 001-1V9.5',
 }
 
-// Capacity-first box table. Dimensions/weight kept but hidden under "Ver especificaciones".
-// Prices are NOT here — they come from Stripe via useBoxPrices(), so raising a
-// price in Stripe updates this page without a deploy.
+// Capacity-first box table. Capacity, weight and dimensions come from utils/boxEstimate (the AI search's box model), so the cards
+// and the estimator agree. Prices are NOT here — they come from Stripe via useBoxPrices(), so raising a price in Stripe updates
+// this page without a deploy.
 const BOX_SPECS = [
-  { key: 'S',  name: 'Caja S',  garments: 20,  pairs: 5,  bags: null, dims: '42 × 27 × 32 cm', maxKg: 15 },
-  { key: 'M',  name: 'Caja M',  garments: 40,  pairs: 10, bags: 8,  tag: 'Más Popular', popular: true, dims: '42 × 52 × 40 cm', maxKg: 25 },
-  { key: 'L',  name: 'Caja L',  garments: 60,  pairs: 20, bags: 15, dims: '52 × 42 × 40 cm', maxKg: 35 },
-  { key: 'XL', name: 'Caja XL', garments: 100, pairs: 30, bags: 20, tag: 'Mejor Valor', bestValue: true, dims: '52 × 62 × 53 cm', maxKg: 50 },
-]
+  { key: 'S',  name: 'Caja S' },
+  { key: 'M',  name: 'Caja M', tag: 'Más Popular', popular: true },
+  { key: 'L',  name: 'Caja L' },
+  { key: 'XL', name: 'Caja XL', tag: 'Mejor Valor', bestValue: true },
+].map((b) => ({ ...b, ...boxCapacity(b.key) }))
 const { prices: boxPrices, load: loadBoxPrices } = useBoxPrices()
 onMounted(() => { loadBoxPrices() })
 const BOXES = computed(() => BOX_SPECS.map((b) => {
   const price = boxPrices.value[b.key]
-  return { ...b, price, perItem: Math.round(price / b.garments) }
+  return { ...b, price, perItem: Math.round(price / b.tees) }
 }))
 const specsOpen = reactive({})
 </script>

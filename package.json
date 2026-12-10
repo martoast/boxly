@@ -22,6 +22,7 @@
     "test:variant-note": "node --experimental-strip-types server/api/variant-note.test.mjs",
     "test:picker-open": "node components/picker-open.test.mjs && node components/colour-stock-wait.test.mjs && node components/price-sane.test.mjs",
     "test:narrow": "node server/api/narrow.test.mjs",
+    "test:box-estimate": "node --experimental-strip-types utils/boxEstimate.test.mjs",
     "test:box-fit": "node --experimental-strip-types server/api/box-fit.test.mjs",
     "test:tools-reachable": "node server/api/tools-reachable.test.mjs",
     "test:context": "node --experimental-strip-types server/utils/chatContext.test.mjs && node --experimental-strip-types server/utils/chatSummary.test.mjs",

@@ -37,7 +37,8 @@
           <div class="mt-5 border-t border-gray-100 pt-4">
             <p class="text-[11px] text-gray-500 mb-2.5">{{ t.fits }}</p>
             <ul class="space-y-2.5 text-[13.5px]">
-              <li class="flex items-center justify-between"><span class="text-gray-500">{{ t.garments }}</span><span class="font-medium text-gray-900">~{{ box.garments }}</span></li>
+              <li class="flex items-center justify-between"><span class="text-gray-500">{{ t.garments }}</span><span class="font-medium text-gray-900">~{{ box.tees }}</span></li>
+              <li class="flex items-center justify-between"><span class="text-gray-500">{{ t.bulky }}</span><span class="font-medium text-gray-900">~{{ box.bulky }}</span></li>
               <li class="flex items-center justify-between"><span class="text-gray-500">{{ t.pairs }}</span><span class="font-medium text-gray-900">~{{ box.pairs }}</span></li>
               <li class="flex items-center justify-between"><span class="text-gray-500">{{ t.maxWeight }}</span><span class="font-medium text-gray-900">{{ box.weightLimit }} kg</span></li>
             </ul>
@@ -48,7 +49,7 @@
               {{ t.choose }}
             </NuxtLink>
             <button @click="specsOpen[box.size] = !specsOpen[box.size]" class="mt-3 w-full text-[12px] text-gray-500 hover:text-gray-700 transition-colors">
-              {{ specsOpen[box.size] ? box.dimensions[language] : t.seeDimensions }}
+              {{ specsOpen[box.size] ? box.dims : t.seeDimensions }}
             </button>
           </div>
         </div>
@@ -62,6 +63,11 @@
         </span>
       </div>
       <p class="mt-3 text-center text-[12px] text-gray-500 max-w-lg mx-auto">{{ t.approxNote }}</p>
+
+      <!-- which box: tap what you have, watch it fill -->
+      <div id="que-caja" class="mt-12">
+        <BoxEstimator :cta-link="ctaLink" />
+      </div>
 
       <!-- Main CTA -->
       <div class="mt-8 text-center">
@@ -79,6 +85,7 @@
 
 <script setup>
 import { computed, onMounted, reactive } from "vue";
+import { boxCapacity } from "~/utils/boxEstimate";
 
 const props = defineProps({
   ctaLink: {
@@ -101,15 +108,18 @@ const TRUST = [
 // The three things that matter, as clean value points (replaces the disclaimer paragraphs).
 const FACTS = ["factPrice", "factShipping", "factConsolidate"];
 
-// Box data — capacity numbers are approximate examples. The PRICE is not here:
-// it comes from Stripe via useBoxPrices() so a price change goes live without a
-// deploy (these used to be hardcoded and silently went stale).
+// Box data. Capacity (playeras / sudaderas / tenis, weight, dimensions) comes from utils/boxEstimate — the AI search's own box
+// model — so these cards and the estimator below never disagree (Alex 2026-12-10: "XL ~100 prendas" was read as 100 of
+// anything). The PRICE is not here: it comes from Stripe via useBoxPrices() so a price change goes live without a deploy.
 const BOXES = [
-  { size: "S",  garments: 20,  pairs: 5,  weightLimit: 15, dimensions: { es: "42 × 27 × 32 cm", en: "42 × 27 × 32 cm" } },
-  { size: "M",  garments: 40,  pairs: 10, weightLimit: 25, dimensions: { es: "42 × 52 × 40 cm", en: "42 × 52 × 40 cm" }, popular: true },
-  { size: "L",  garments: 60,  pairs: 20, weightLimit: 35, dimensions: { es: "52 × 42 × 40 cm", en: "52 × 42 × 40 cm" } },
-  { size: "XL", garments: 100, pairs: 30, weightLimit: 50, dimensions: { es: "52 × 62 × 53 cm", en: "52 × 62 × 53 cm" }, bestValue: true },
-];
+  { size: "S" },
+  { size: "M", popular: true },
+  { size: "L" },
+  { size: "XL", bestValue: true },
+].map((b) => {
+  const c = boxCapacity(b.size);
+  return { ...b, ...c, weightLimit: c.maxKg };
+});
 
 const { prices: boxPrices, load: loadBoxPrices } = useBoxPrices();
 onMounted(() => { loadBoxPrices(); });
@@ -117,7 +127,7 @@ onMounted(() => { loadBoxPrices(); });
 // "per item" is derived from the live price so it can never contradict it.
 const boxes = computed(() => BOXES.map((b) => {
   const price = boxPrices.value[b.size];
-  return { ...b, price, perItem: Math.round(price / b.garments) };
+  return { ...b, price, perItem: Math.round(price / b.tees) };
 }));
 const specsOpen = reactive({});
 
@@ -137,10 +147,11 @@ const translations = {
   plane: { es: "Envío terrestre con Paquetexpress", en: "Ground shipping with Paquetexpress" },
   boxLabel: { es: "Caja", en: "Box" },
   boxPrice: { es: "Precio de la caja", en: "Box price" },
-  perItem: { es: "por artículo", en: "per item" },
+  perItem: { es: "por playera", en: "per T-shirt" },
   fits: { es: "Cuánto le cabe (aprox.)", en: "About what fits" },
-  garments: { es: "Prendas", en: "Garments" },
-  pairs: { es: "Pares de tenis", en: "Sneaker pairs" },
+  garments: { es: "Playeras", en: "T-shirts" },
+  bulky: { es: "Sudaderas o jeans", en: "Hoodies or jeans" },
+  pairs: { es: "Pares de tenis (en caja)", en: "Sneaker pairs (boxed)" },
   maxWeight: { es: "Peso máximo", en: "Max weight" },
   choose: { es: "Elegir", en: "Choose" },
   seeDimensions: { es: "Ver medidas", en: "See dimensions" },
