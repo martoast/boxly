@@ -27,7 +27,7 @@ export const ESTIMATE_ITEMS = [
 
 // The four sizes the site shows, with their Stripe inner dimensions (cm). Half sizes are price steps, not boxes to draw.
 const DIMS: Record<string, { l: number, w: number, h: number }> = {
-  S: { l: 42, w: 27, h: 32 }, M: { l: 42, w: 52, h: 40 }, L: { l: 67, w: 42, h: 40 }, XL: { l: 52, w: 62, h: 53 },
+  S: { l: 42, w: 27, h: 32 }, M: { l: 42, w: 52, h: 40 }, L: { l: 66, w: 40, h: 38 }, XL: { l: 52, w: 62, h: 53 },
 }
 export const SHOWN_BOXES = BOX_TIERS.filter((b) => DIMS[b.key]).map((b) => ({ ...b, dims: DIMS[b.key] }))
 export type ShownBox = typeof SHOWN_BOXES[number]

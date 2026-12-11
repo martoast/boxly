@@ -156,9 +156,10 @@ export const BOX_TIERS = [
   // their volume does — they are price boundaries, not new cartons.
   { key: 'SM', label: 'Mediana chica', usable: 7.25, max_kg: 20 },
   { key: 'M', label: 'Mediana', usable: 10, max_kg: 25 },
-  { key: 'ML', label: 'Grande chica', usable: 12.25, max_kg: 30 },
-  { key: 'L', label: 'Grande', usable: 14.5, max_kg: 35 },
-  { key: 'LXL', label: 'Extra grande chica', usable: 18, max_kg: 42 },
+  { key: 'ML', label: 'Grande chica', usable: 11.25, max_kg: 30 },
+  // Large = 66×40×38 cm, 100 L (Alex 2026-12-11; Stripe's 67×42×40 was wrong): 12.5 units, ~8 L each like S and XL
+  { key: 'L', label: 'Grande', usable: 12.5, max_kg: 35 },
+  { key: 'LXL', label: 'Extra grande chica', usable: 17, max_kg: 42 },
   { key: 'XL', label: 'Extra grande', usable: 21.5, max_kg: 50 },
 ]
 

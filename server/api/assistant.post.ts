@@ -707,7 +707,7 @@ function compactOrder(raw: any) {
 const BOXES = [
   { key: 'S', label: 'Chica', usable: 4.5, max_kg: 15 },
   { key: 'M', label: 'Mediana', usable: 10, max_kg: 25 },
-  { key: 'L', label: 'Grande', usable: 14.5, max_kg: 35 },
+  { key: 'L', label: 'Grande', usable: 12.5, max_kg: 35 },
   { key: 'XL', label: 'Extra grande', usable: 21.5, max_kg: 50 },
 ]
 // The last product link the shopper pasted in this conversation — the fallback URL for a box item that has no
@@ -804,7 +804,7 @@ function buildShipment(items: any[]) {
 const BOX_GUIDE = [
   { key: 'S', label: 'Chica', price_mxn: 2400, dims: '42×27×32 cm', max_kg: 15, fits: '~10–15 prendas dobladas' },
   { key: 'M', label: 'Mediana', price_mxn: 4400, dims: '42×52×40 cm', max_kg: 25, fits: '~24–34 prendas dobladas', popular: true },
-  { key: 'L', label: 'Grande', price_mxn: 5600, dims: '67×42×40 cm', max_kg: 35, fits: '~38–48 prendas dobladas' },
+  { key: 'L', label: 'Grande', price_mxn: 5600, dims: '66×40×38 cm', max_kg: 35, fits: '~28–41 prendas dobladas' },
   { key: 'XL', label: 'Extra grande', price_mxn: 6900, dims: '52×62×53 cm', max_kg: 50, fits: '~52–72 prendas dobladas' },
 ]
 

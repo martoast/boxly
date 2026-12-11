@@ -12,7 +12,7 @@ ok('100 playeras do not fit one XL', estimate({ tee: 100 }).boxes === 2)
 ok('70 playeras fit an XL', estimate({ tee: 70 }).box.key === 'XL' && estimate({ tee: 70 }).boxes === 1)
 ok('50 sudaderas need an XL, not an L', estimate({ hoodie: 50 }).box.key === 'XL')
 ok('a few things fit the small box', estimate({ tee: 6, jeans: 2, shoes: 1 }).box.key === 'S')
-ok('10 pairs of boxed sneakers need an L, 12 an XL', estimate({ shoes: 10 }).box.key === 'L' && estimate({ shoes: 12 }).box.key === 'XL')
+ok('8 pairs of boxed sneakers fit the L (66×40×38), 10 need an XL', estimate({ shoes: 8 }).box.key === 'L' && estimate({ shoes: 10 }).box.key === 'XL')
 ok('backpacks count as bulky: 10 need an M', estimate({ backpack: 10 }).box.key === 'M')
 
 // Weight is the other lid: 20 candles are small but 16 kg.
@@ -29,7 +29,7 @@ ok('room left is said in playeras', estimate({}).teesLeft === 15)
 
 // Cards read the same model, rounded down.
 ok('XL card: ~70 playeras, ~45 sudaderas, ~14 pares', JSON.stringify(boxCapacity('XL')).includes('"tees":70,"bulky":45,"pairs":14'))
-ok('L card shows the Stripe dimensions', boxCapacity('L').dims === '67 × 42 × 40 cm')
+ok('L card: 66 × 40 × 38 cm (Alex 2026-12-11)', boxCapacity('L').dims === '66 × 40 × 38 cm')
 ok('S card: ~15 playeras, 3 pares', boxCapacity('S').tees === 15 && boxCapacity('S').pairs === 3)
 // The plain parser (when the AI cannot answer): numbers, number words, "pares de", English.
 {
