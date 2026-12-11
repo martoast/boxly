@@ -180,7 +180,9 @@ const text = ref('')
 const busy = ref(false)
 const error = ref('')
 const showList = ref(false)
-const view = ref(null) // a size the customer tapped to look at; null = the one that fits
+// a size the customer tapped to look at; null = the one that fits. It STAYS while they add or remove things (a customer comparing
+// sizes was thrown back to the fitting one on every +1, 2026-12-10): that box just fills, or overflows in red. Only Vaciar resets it.
+const view = ref(null)
 const boxEl = ref(null)
 
 // same thing twice = one line with both quantities
@@ -190,7 +192,6 @@ function merge(items) {
     if (same) same.quantity = Math.min(500, same.quantity + it.quantity)
     else lines.value.push({ ...it })
   }
-  view.value = null
 }
 async function ask(said) {
   const words = String(said ?? text.value).trim()
@@ -210,8 +211,8 @@ async function ask(said) {
     busy.value = false
   }
 }
-const bump = (i, n) => { const l = lines.value[i]; l.quantity = Math.max(1, Math.min(500, l.quantity + n)); view.value = null }
-const removeLine = (i) => { lines.value.splice(i, 1); view.value = null }
+const bump = (i, n) => { const l = lines.value[i]; l.quantity = Math.max(1, Math.min(500, l.quantity + n)) }
+const removeLine = (i) => { lines.value.splice(i, 1) }
 const clear = () => { lines.value = []; view.value = null }
 const addTile = (it) => merge([lineFor(it[language.value] || it.es, 1, it.arch)])
 
