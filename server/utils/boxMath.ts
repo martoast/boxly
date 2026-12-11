@@ -129,7 +129,7 @@ export const BOX_TIERS = [
   // Boxly ships SEVEN box sizes, not four. Between each of the listed ones sits
   // a midpoint box that was never shown on the site and never modelled here:
   //
-  //     2400 · 3300 · 4400 · 5100 · 5900 · 6250 · 6900
+  //     2400 · 3300 · 4400 · 5100 · 5600 · 6250 · 6900
   //      S     SM      M     ML      L    LXL     XL
   //
   // They were invisible for a precise reason. Stripe carries each one as a
@@ -404,7 +404,7 @@ export function boxEconomics(
  * directly — a stale box price is a broken promise at checkout.
  */
 const FALLBACK_PRICES: Record<string, number> = {
-  S: 2400, SM: 3300, M: 4400, ML: 5100, L: 5900, LXL: 6250, XL: 6900, // L = Stripe's list price (Alex 2026-12-11: the website's prices are the right ones)
+  S: 2400, SM: 3300, M: 4400, ML: 5100, L: 5600, LXL: 6250, XL: 6900, // L = Stripe's only active Large price (Alex archived the $5,900 one, 2026-12-11)
 }
 
 // "Extra Small Box" is deliberately unmapped — the size is retired, and mapping
