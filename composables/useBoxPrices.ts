@@ -27,7 +27,7 @@ const SIZE_BY_NAME: Record<string, string> = {
 
 // Last-known good prices (2026-07-27). Used only if the API is unreachable, so a
 // blip shows slightly stale prices rather than an empty or $0 pricing table.
-export const FALLBACK_BOX_PRICES: Record<string, number> = { S: 2400, M: 4400, L: 5600, XL: 6900 }
+export const FALLBACK_BOX_PRICES: Record<string, number> = { S: 2400, M: 4400, L: 5900, XL: 6900 } // = Stripe 2026-12-11
 
 // NOTE: must be `export const … = () => {}`, matching every other composable
 // here. Declared as `export function`, Nuxt's auto-import scan skips it and the
