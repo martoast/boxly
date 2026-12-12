@@ -335,7 +335,7 @@ const NON_GALLERY_TOOLS = [
   // tool was simply never in a toolset, so an un-boxable ask had nowhere to go (found 2026-09-16 by the
   // reachability test written for ask_to_narrow).
   'show_contact_whatsapp',
-  'update_shopping_profile', 'create_self_order', 'cancel_order', 'plan_in_person', 'create_account',
+  'update_shopping_profile', 'update_my_whatsapp', 'create_self_order', 'cancel_order', 'plan_in_person', 'create_account',
   // Finalizar: the box becomes the Boxly cart's order, checked out live in each store (see finalize_order).
   'finalize_order',
   // A pasted LIST of product links → one card that reads them all (utils/linkList.ts).
@@ -2075,6 +2075,27 @@ export default defineEventHandler(async (event) => {
         description: "Save durable facts about THIS shopper to their long-term memory (persists across all chats). Call it proactively the moment you learn something — a size, a favorite/disliked brand, a category they shop, gender, budget, style — not just at checkout. Additive deep-merge: send ONLY the keys you learned (lists union, keys overwrite).",
         inputSchema: z.object({ profile: z.record(z.string(), z.any()).describe('Partial profile to merge. Canonical shape: {gender, sizes:{shoe:["9 US","10 US"],…}, favorite_brands:[], disliked_brands:[], categories:[], budget:{typical,max}, interests:[], style_notes}. Sizes are LISTS. Do NOT store why the customer buys. E.g. {sizes:{shoe:["9.5 US","10 US"]}, favorite_brands:["Nike"]}.') }),
         execute: async ({ profile }) => (token ? callApi('/me/shopping-profile', { method: 'PUT', token, body: { profile } }) : authedNote),
+      }),
+
+      // THE SHOPPER'S OWN WHATSAPP (2026-12-12: "here is my whatsapp in mexico. update my file: +52 663 328 0350" — the chat could not,
+      // and the team would have written to his old US number). The API takes it for the signed-in account only, Mexico/US 10 digits,
+      // and keeps the old number (phone_changes, shown on the admin customer).
+      update_my_whatsapp: tool({
+        description: "Save the signed-in shopper's OWN WhatsApp number on their Boxly account. ONLY when they ask for it in this chat AND write the number themselves (\"este es mi WhatsApp, actualízalo\", \"update my file: +52 …\", \"cambia mi número\"). Never a number for someone else, never one you guessed or read anywhere else. Mexico (+52) or US (+1), 10 digits.",
+        inputSchema: z.object({ phone: z.string().describe('The number exactly as the shopper wrote it, e.g. "+52 663 328 0350".') }),
+        execute: async ({ phone }) => {
+          if (!token) return authedNote
+          const r: any = await callApi('/me/phone', { method: 'POST', token, body: { phone, conversation_id: conversationId ?? null } })
+          if (r?.ok === false || r?.success === false || !r?.phone) {
+            return { ok: false, note: r?.error === 'invalid_phone'
+              ? 'NOT SAVED: not a Mexican (+52) or US (+1) 10-digit number. In ONE short line, in their language, ask them to write it again with its country code (e.g. +52 663 123 4567).'
+              : 'NOT SAVED (the account could not be updated just now). Say so in ONE short line and that they can also send it to the team by WhatsApp.' }
+          }
+          return { ok: true, phone: r.phone, old_phone: r.old_phone ?? null, changed: !!r.changed,
+            note: r.changed
+              ? `SAVED on their account: ${r.phone}${r.old_phone ? ` (it replaces ${r.old_phone})` : ''}. Confirm in ONE short line in their language, repeating the new number, and that the team will write to them there.`
+              : `It was already ${r.phone} on their account. Say so in one short line.` }
+        },
       }),
 
       // CLIENT-executed (no execute): the browser collects the PROOF OF PURCHASE

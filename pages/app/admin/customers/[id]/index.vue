@@ -216,6 +216,12 @@
                 <p class="font-medium text-gray-900">
                   {{ customerData.customer.phone ?? "--" }}
                 </p>
+                <!-- every change of the number (the AI chat, the customer's profile, the admin), newest first -->
+                <ul v-if="customerData.phone_changes?.length" class="mt-1 space-y-0.5 text-xs text-gray-500">
+                  <li v-for="c in customerData.phone_changes" :key="c.id">
+                    {{ formatDate(c.created_at) }} · {{ c.old_phone || "—" }} → {{ c.new_phone || "—" }} · {{ t.phoneSource[c.source] || c.source }}
+                  </li>
+                </ul>
               </div>
               <div v-if="customerData.customer.user_type">
                 <p class="text-sm text-gray-500">{{ t.userType }}</p>
@@ -671,6 +677,10 @@ const translations = {
   phone: {
     es: "Teléfono",
     en: "Phone",
+  },
+  phoneSource: {
+    es: { ai_chat: "lo cambió en el chat", profile: "desde su perfil", admin: "desde el admin" },
+    en: { ai_chat: "changed in the chat", profile: "from their profile", admin: "from the admin" },
   },
   userType: {
     es: "Tipo de Usuario",
