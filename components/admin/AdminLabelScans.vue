@@ -280,7 +280,7 @@
 </template>
 
 <script setup>
-import { prepareLabelPhoto } from '~/utils/labelPhoto'
+import { prepareLabelPhoto, uploadCopy } from '~/utils/labelPhoto'
 import { labelReader } from '~/utils/labelReaderClient'
 import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
@@ -306,6 +306,7 @@ const t = computed(() => (isEmployee.value
       failedCount: 'failed',
       retry: 'Retry failed',
       retrying: 'Weak signal, sending again',
+      photoPending: 'Saved — the photo will send when the signal allows',
       dismiss: 'Hide',
       searchPlaceholder: 'Search by name or tracking number...',
       onlyCheck: 'Only to check',
@@ -346,6 +347,7 @@ const t = computed(() => (isEmployee.value
       failedCount: 'con error',
       retry: 'Reintentar fallidas',
       retrying: 'Señal débil, reenviando',
+      photoPending: 'Guardada — la foto se enviará cuando haya señal',
       dismiss: 'Ocultar',
       searchPlaceholder: 'Buscar por nombre o número de guía...',
       onlyCheck: 'Solo por revisar',
@@ -724,8 +726,14 @@ const processOne = async (item) => {
   item.status = 'working'
   let claimed = []
   try {
+    const timing = { ...(item.timing || {}) } // how long this label took on the phone (sent with it; see label_scans.timing)
+    let t0 = performance.now()
     const { barcodes, image } = item.prepared || await prepareLabelPhoto(item.file)
+    if (!item.prepared) timing.prepare_ms = Math.round(performance.now() - t0)
+    t0 = performance.now()
     const packages = await readLocally(barcodes, image)
+    timing.read_ms = Math.round(performance.now() - t0)
+    timing.photo_orig_bytes = image?.size || 0
     // A camera shot without a tracking number is NOT saved: the camera fired before the barcode was readable (Alex's first live
     // scans 2026-12-08: "VIRGINIA AE", "SHARK", a lone "Fernando" were saved as packages). The scanner asks for another photo while
     // the box is still in hand. An upload has no second chance, so it is saved anyway (flagged).
@@ -750,7 +758,7 @@ const processOne = async (item) => {
     }
     claimed = keys
     keys.forEach((k) => claimedTracking.add(k)) // claimed before the upload awaits, so a shot read meanwhile sees it
-    item.packed = { image, packages, batch, location: item.location || null }
+    item.packed = { image, packages, batch, location: item.location || null, timing }
     item.file = null
     item.prepared = null
     startUpload(item, claimed)
@@ -768,38 +776,69 @@ const processOne = async (item) => {
 // the outbox: "Reintentar fallidas", the connection coming back, or opening the page again sends it.
 const uploadLimit = createLimiter(UPLOAD_PARALLEL)
 // what the outbox keeps: PLAIN copies (IndexedDB cannot store Vue's reactive proxies — every put failed silently until 2026-12-02)
-const outboxEntry = (key, image, batchId, location, { packages = null, barcodes = null } = {}) => ({
+const outboxEntry = (key, image, batchId, location, { packages = null, barcodes = null, rows = null, timing = null } = {}) => ({
   key, image: toRaw(image), batch: batchId, location: location || null, ns: apiNs.value, at: Date.now(),
   packages: packages ? JSON.parse(JSON.stringify(packages)) : null, barcodes: barcodes ? JSON.parse(JSON.stringify(barcodes)) : null,
+  rows: rows ? [...rows] : null, timing: timing ? { ...timing } : null,
 })
+// WEAK SIGNAL FIRST (San Diego / Tijuana, 2026-12-13): the READING goes up first — tracking, name, ~3 KB — so the box is saved,
+// matched and ✓ in about a second; the PHOTO (a 1200 px copy, ~66 KB instead of ~240 KB) follows in the background, one at a
+// time, and never holds the next label. Both are kept in the outbox until the API has them; a reload resumes with what is left.
+const photoLimit = createLimiter(1)
 const startUpload = (item, claimed) => {
   item.status = 'uploading'
   item.error = ''
   const p = item.packed
   if (!item.outboxKey) item.outboxKey = `${p.batch}|${item.id}|${Date.now()}`
+  const keep = () => outboxPut(outboxEntry(item.outboxKey, p.image, p.batch, p.location, { packages: p.packages, rows: p.rows, timing: p.timing }))
+  const onRetry = (n) => { item.error = `${t.value.retrying} (${n}/${RETRY_DELAYS_MS.length})` }
   ;(async () => {
     try {
-      await outboxPut(outboxEntry(item.outboxKey, p.image, p.batch, p.location, { packages: p.packages }))
-      const res = await uploadLimit(() => withRetry(() => {
+      await keep()
+      if (!p.rows) {
+        const t0 = performance.now()
+        const res = await uploadLimit(() => withRetry(() => $customFetch(`${apiNs.value}/label-scans`, {
+          method: 'POST',
+          body: { batch: p.batch, packages: p.packages, ...(p.location ? { location: p.location } : {}), timing: p.timing || {} },
+        }), { onRetry }))
+        p.timing = { ...(p.timing || {}), data_ms: Math.round(performance.now() - t0) }
+        const rows = res.data || []
+        // the API returns a box this warehouse already has as its existing row (duplicate: true) instead of saving it again
+        const added = rows.filter((r) => !r.duplicate)
+        if (added.length && (!period.value || period.value.to >= today.value)) scans.value = [...added.slice().reverse(), ...scans.value]
+        if (added.length) refreshStatsSoon()
+        item.result = { name: rows[0]?.recipient_name || '—', tracking: rows[0]?.tracking_number || '', needs_check: added.some((r) => r.needs_check) }
+        item.ask = added.filter(needsOwner)
+        item.status = added.length ? 'done' : 'duplicate'
+        item.error = ''
+        claimed.forEach((k) => claimedTracking.delete(k))
+        claimed = []
+        p.rows = added.map((r) => r.id)
+        if (!p.rows.length) { await outboxDelete(item.outboxKey); item.packed = null; return }
+        await keep() // saved: from here only the photo is left, even after a reload
+      }
+      item.status = item.status === 'uploading' ? 'done' : item.status
+      // the photo, in the background — the label is already saved
+      const small = await uploadCopy(p.image)
+      const t1 = performance.now()
+      const res = await photoLimit(() => withRetry(() => {
         const form = new FormData()
-        form.append('image', p.image, 'label.jpg')
-        form.append('batch', p.batch)
-        form.append('packages', JSON.stringify(p.packages))
-        if (p.location) form.append('location', p.location)
-        return $customFetch(`${apiNs.value}/label-scans`, { method: 'POST', body: form })
-      }, { onRetry: (n) => { item.error = `${t.value.retrying} (${n}/${RETRY_DELAYS_MS.length})` } }))
+        form.append('image', small, 'label.jpg')
+        p.rows.forEach((id) => form.append('ids[]', id))
+        form.append('timing[photo_bytes]', String(small.size))
+        if (p.timing?.data_ms != null) form.append('timing[data_ms]', String(p.timing.data_ms))
+        return $customFetch(`${apiNs.value}/label-scans/photo`, { method: 'POST', body: form })
+      }, { onRetry }))
+      const photoMs = Math.round(performance.now() - t1)
+      const urls = new Map((res.data || []).map((r) => [r.id, r.image_url]))
+      scans.value = scans.value.map((s) => (urls.has(s.id) ? { ...s, image_url: urls.get(s.id) } : s))
+      if (photoMs) console.debug('[label-scan] photo', small.size, 'B in', photoMs, 'ms')
       await outboxDelete(item.outboxKey)
-      const rows = res.data || []
-      // the API returns a box this warehouse already has as its existing row (duplicate: true) instead of saving it again
-      const added = rows.filter((r) => !r.duplicate)
-      if (added.length && (!period.value || period.value.to >= today.value)) scans.value = [...added.slice().reverse(), ...scans.value]
-      if (added.length) refreshStatsSoon()
-      item.result = { name: rows[0]?.recipient_name || '—', tracking: rows[0]?.tracking_number || '', needs_check: added.some((r) => r.needs_check) }
-      item.ask = added.filter(needsOwner)
-      item.status = added.length ? 'done' : 'duplicate'
       item.error = ''
       item.packed = null
     } catch (e) {
+      // the reading saved but the photo did not: still a saved box (✓ stays); the photo waits in the outbox
+      if (p.rows?.length) { item.error = t.value.photoPending; return }
       item.status = 'failed'
       item.error = e?.data?.message || e?.message || String(e)
     } finally {
@@ -876,11 +915,11 @@ const openScanner = () => { // one batch per scanning session; finished rows fro
   warmReader() // models + engine load while the camera starts (cached on the phone after the first time)
 }
 
-const onCapture = ({ barcodes, image, label }) => {
+const onCapture = ({ barcodes, image, label, captureMs }) => {
   const id = nextId++
   const outboxKey = `${batch}|${id}|${Date.now()}`
   outboxPut(outboxEntry(outboxKey, image, batch, queueLocation(), { barcodes })) // a camera shot exists nowhere else
-  queue.value.push(reactive({ id, outboxKey, name: label || '…', file: null, prepared: { barcodes, image }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null }))
+  queue.value.push(reactive({ id, outboxKey, name: label || '…', file: null, prepared: { barcodes, image }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null, timing: { capture_ms: captureMs || 0 } }))
   run()
 }
 
@@ -895,7 +934,7 @@ const restoreOutbox = async () => {
   if (!left.length) return
   queue.value.push(...left.map((e) => reactive({ id: nextId++, name: e.packages?.[0]?.tracking_number || '…', file: null, outboxKey: e.key,
     prepared: e.packages ? null : { barcodes: e.barcodes || [], image: e.image },
-    packed: e.packages ? { image: e.image, packages: e.packages, batch: e.batch, location: e.location } : null, location: e.location, status: 'waiting', error: '', result: null })))
+    packed: e.packages ? { image: e.image, packages: e.packages, batch: e.batch, location: e.location, rows: e.rows || null, timing: e.timing || null } : null, location: e.location, status: 'waiting', error: '', result: null })))
   run()
 }
 const onOnline = () => { if (failed.value.length) retryFailed() }

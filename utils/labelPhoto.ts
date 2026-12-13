@@ -82,7 +82,7 @@ export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes:
 
 // 1600 px stays (the name read needs it), but quality 0.70, not 0.85: a third of the bytes (376 → 123 KB on real labels) with the
 // same name reads (25/40 both, 2026-12-08). The warehouse uplink is the slow part: ~10 s → ~3 s per read on a weak signal.
-function jpeg(bmp: ImageBitmap, longSide = 1600): Promise<Blob> {
+function jpeg(bmp: ImageBitmap, longSide = 1600, quality = 0.7): Promise<Blob> {
   const s = Math.min(1, longSide / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * s)
@@ -91,7 +91,17 @@ function jpeg(bmp: ImageBitmap, longSide = 1600): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => {
     canvas.width = canvas.height = 0
     if (b) resolve(b); else reject(new Error('jpeg_failed'))
-  }, 'image/jpeg', 0.7))
+  }, 'image/jpeg', quality))
+}
+
+/**
+ * The copy of a label photo that is UPLOADED (2026-12-13, weak warehouse signal): the name is read on the phone from the
+ * 1600 px image, so the stored photo is only a record for people — 1200 px at 0.6 is ~66 KB instead of ~240 KB (12 real
+ * labels). The reader never sees this copy.
+ */
+export async function uploadCopy(image: Blob): Promise<Blob> {
+  const bmp = await createImageBitmap(image)
+  try { return await jpeg(bmp, 1200, 0.6) } finally { bmp.close() }
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

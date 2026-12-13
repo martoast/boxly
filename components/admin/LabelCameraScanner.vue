@@ -255,7 +255,9 @@ async function capture() {
   if (capturing || !video.value?.videoWidth) return
   capturing = true
   try {
+    const t0 = performance.now()
     const shot = await captureFrame(video.value)
+    const captureMs = Math.round(performance.now() - t0) // the full-resolution barcode decode: phone time, no network
     const codes = trackingsFrom(shot.barcodes)
     const main = codes.find((c) => c.carrier === 'ups') || codes[0]
     capturedCount.value++
@@ -265,7 +267,7 @@ async function capture() {
     steady = 0
     show('captured', 1200)
     feedback()
-    emit('capture', { ...shot, label: main ? `${main.carrier.toUpperCase()} ${main.tracking}` : '📷' })
+    emit('capture', { ...shot, captureMs, label: main ? `${main.carrier.toUpperCase()} ${main.tracking}` : '📷' })
   } finally {
     capturing = false
   }
