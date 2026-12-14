@@ -51,6 +51,10 @@ export interface ReadOpts {
   detLimitSide?: number;
   /** run OCR even when a 2D barcode already gives the name (default false: 2D fast path) */
   forceOcr?: boolean;
+  /** how the label lies in the photo, from its barcode: quarter turns CLOCKWISE (0..3). That rotation is undone first, and
+   *  when its read already has a BOXLY line or a name candidate the other rotations are skipped (2026-12-14: a label read
+   *  up to 4 times took 4.5-6.5 s on the phone). Undefined / null: the B2 order, as before. */
+  firstTurn?: number | null;
 }
 
 /** B2 order: 0, 90 CCW, 90 CW, 180 (np.rot90 k = 0, 1, 3, 2). */
@@ -77,7 +81,10 @@ export async function readLabelCore(models: OcrModels, src: Img, parsed: ParsedB
     passes.push({ rotation: 0, name: twoD[0].text, name_lines: toLines(twoD) });
   } else {
     const rule = opts.stopRule ?? "boxly";
-    for (const [deg, k] of ROTATIONS) {
+    // a barcode turned k quarter turns clockwise is undone by np.rot90 k (counter-clockwise): read that rotation first
+    const hint = opts.firstTurn == null ? null : ((opts.firstTurn % 4) + 4) % 4;
+    const order = hint === null ? ROTATIONS : [...ROTATIONS.filter(([, k]) => k === hint), ...ROTATIONS.filter(([, k]) => k !== hint)];
+    for (const [deg, k] of order) {
       if (k !== 0 && opts.rotations === false) break;
       const im = k === 0 ? img : rot90(img, k);
       const boxes = await runOcr(models, im, t, opts.detLimitSide);
@@ -87,6 +94,7 @@ export async function readLabelCore(models: OcrModels, src: Img, parsed: ParsedB
       const nl = toLines([...twoD, ...priority, ...full]);
       passes.push({ rotation: deg, name: nl.length ? nl[0].text : null, name_lines: nl });
       if (rule === "boxly" && lines.some((l) => boxlyLine(l.text))) break;
+      if (hint !== null && k === hint && opts.rotations !== false && rule !== "all" && priority.length) break; // the barcode's way up named someone
       if (rule === "anchor" && priority.length) break;
     }
   }

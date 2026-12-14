@@ -10,7 +10,7 @@
 
       <!-- what the label says: the photo + what was read -->
       <div class="flex gap-3">
-        <a v-if="scan.image_url" :href="scan.image_url" target="_blank" rel="noopener" class="shrink-0"><img :src="scan.image_url" alt="" class="w-24 h-24 object-cover rounded-xl bg-gray-100"></a>
+        <a v-if="scan.image_url" :href="scan.image_url" target="_blank" rel="noopener" class="shrink-0"><img :src="scanPhotoSrc(scan.image_url)" alt="" class="w-24 h-24 object-cover rounded-xl bg-gray-100"></a>
         <div class="min-w-0 text-sm">
           <p class="text-gray-500">{{ t.read }}</p>
           <p class="font-semibold break-words">{{ scan.recipient_name || '—' }}</p>

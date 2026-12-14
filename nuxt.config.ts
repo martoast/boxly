@@ -22,6 +22,13 @@ export default defineNuxtConfig({
   // the server, and every hop of it reads a composable post-await.
   experimental: { asyncContext: true },
   routeRules: {
+    // THE LABEL SCANNER, ISOLATED (2026-12-14): with these two headers the browser lets the on-phone reader (onnxruntime) use up
+    // to 4 threads instead of 1 — the label read is the slowest step on the warehouse phones. Only these two pages: an isolated page
+    // cannot load another site's images unless that site allows it, so the scan photos come through /scan-photos (same site) and
+    // the app does a full page load into and out of these pages (plugins/scannerIsolation.client.ts).
+    '/app/admin/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
+    '/app/employee/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
+    '/scan-photos/**': { proxy: 'https://envioscomercialestj.sfo3.digitaloceanspaces.com/label-scans/**' },
     // Retired in-person wizard pages: keep old links working (/in-person/review is pages/in-person/review.vue: it keeps ?cancelled=1).
     '/in-person/stores': { redirect: '/in-person' },
     '/in-person/details': { redirect: '/in-person' },

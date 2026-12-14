@@ -211,7 +211,7 @@
               <input type="checkbox" class="w-4 h-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500" :checked="selected.has(s.id)" :aria-label="s.recipient_name || s.tracking_number || ''" @change="toggleSelect(s.id)">
             </label>
             <button type="button" class="flex-1 min-w-0 text-left grid grid-cols-[3.5rem_1fr] sm:grid-cols-[3.5rem_1fr_1fr_7rem_8rem] gap-x-4 gap-y-1 px-4 py-3 items-center hover:bg-gray-50" @click="toggle(s)">
-              <img :src="s.image_url" alt="" loading="lazy" class="w-14 h-14 object-cover rounded-lg bg-gray-100 row-span-3 sm:row-span-1">
+              <img :src="scanPhotoSrc(s.image_url)" alt="" loading="lazy" class="w-14 h-14 object-cover rounded-lg bg-gray-100 row-span-3 sm:row-span-1">
               <span class="min-w-0">
                 <span class="font-medium text-gray-900 truncate block">{{ s.recipient_name || '—' }}</span>
                 <span v-if="!isEmployee && s.location" class="inline-flex mt-0.5 mr-1 px-2 py-0.5 rounded-full text-xs font-semibold border" :class="s.location === 'tijuana' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-sky-50 text-sky-700 border-sky-100'">{{ t.locShort[s.location] }}</span>
@@ -225,7 +225,7 @@
           </div>
 
           <div v-if="openId === s.id" class="px-4 pb-4 grid gap-4 sm:grid-cols-[16rem_1fr]">
-            <a :href="s.image_url" target="_blank" rel="noopener"><img :src="s.image_url" alt="" class="w-full rounded-xl border border-gray-100"></a>
+            <a :href="s.image_url" target="_blank" rel="noopener"><img :src="scanPhotoSrc(s.image_url)" alt="" class="w-full rounded-xl border border-gray-100"></a>
             <div class="space-y-3 text-sm">
               <div class="grid sm:grid-cols-2 gap-3">
                 <label class="block">
@@ -677,9 +677,15 @@ const retrying = computed(() => queue.value.filter((i) => i.status === 'uploadin
 // API matches them to a customer (sure → assigned; likely / two possible / nobody → the "¿De quién es?" card). A reader failure
 // never blocks a scan: it is saved with what the barcodes give and the card asks.
 const readerGet = (path) => $customFetch(path, { responseType: 'arrayBuffer' })
+// the phone, as numbers (label_scans.timing only takes numbers): cores, whether the page is cross-origin isolated (the reader
+// can use several threads only then), and iPhone (1) / Android (2) / other (0)
+const deviceInfo = () => {
+  const ua = navigator.userAgent || ''
+  return { cores: navigator.hardwareConcurrency || 0, isolated: globalThis.crossOriginIsolated ? 1 : 0, os: /iPhone|iPad|iPod/.test(ua) ? 1 : /Android/.test(ua) ? 2 : 0 }
+}
 const readOne = createLimiter(1) // one onnxruntime session: one read at a time (photos are prepared 6 at once)
 const warmReader = () => labelReader(apiNs.value, readerGet).then((r) => r.ready()).catch(() => {})
-const readLocally = async (barcodes, image) => {
+const readLocally = async (barcodes, image, turn = null, stats = {}) => {
   const codes = trackingsFrom(barcodes)
   const [{ pick, others }] = assignTracking([null], codes) // UPS first on a SurePost label, else the first tracking
   const name2d = codes.map((c) => c.name).filter(Boolean)
@@ -689,8 +695,10 @@ const readLocally = async (barcodes, image) => {
     const reader = await labelReader(apiNs.value, readerGet)
     const r = await readOne(async () => {
       const bmp = await createImageBitmap(image)
-      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }) } finally { bmp.close() }
+      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }, { firstTurn: turn }) } finally { bmp.close() }
     })
+    // where the phone's read time goes (label_scans.timing): model parts, how many rotations it took
+    if (!('error' in r)) Object.assign(stats, { det_ms: r.ms?.det, cls_ms: r.ms?.cls, rec_ms: r.ms?.rec, passes: r.passes_run, turn: turn ?? -1 })
     if ('error' in r) console.error('[label-reader]', r.error, r.detail || '')
     else {
       passes = r.passes.slice(0, 4).map((p) => ({ rotation: p.rotation, name: p.name ? p.name.slice(0, 255) : null, name_lines: p.name_lines.slice(0, 40).map((l) => ({ text: l.text.slice(0, 255), score: l.score, source: l.source })) }))
@@ -728,12 +736,13 @@ const processOne = async (item) => {
   try {
     const timing = { ...(item.timing || {}) } // how long this label took on the phone (sent with it; see label_scans.timing)
     let t0 = performance.now()
-    const { barcodes, image } = item.prepared || await prepareLabelPhoto(item.file)
+    const { barcodes, image, turn = null } = item.prepared || await prepareLabelPhoto(item.file)
     if (!item.prepared) timing.prepare_ms = Math.round(performance.now() - t0)
     t0 = performance.now()
-    const packages = await readLocally(barcodes, image)
+    const packages = await readLocally(barcodes, image, turn, timing)
     timing.read_ms = Math.round(performance.now() - t0)
     timing.photo_orig_bytes = image?.size || 0
+    Object.assign(timing, deviceInfo())
     // A camera shot without a tracking number is NOT saved: the camera fired before the barcode was readable (Alex's first live
     // scans 2026-12-08: "VIRGINIA AE", "SHARK", a lone "Fernando" were saved as packages). The scanner asks for another photo while
     // the box is still in hand. An upload has no second chance, so it is saved anyway (flagged).
@@ -915,11 +924,11 @@ const openScanner = () => { // one batch per scanning session; finished rows fro
   warmReader() // models + engine load while the camera starts (cached on the phone after the first time)
 }
 
-const onCapture = ({ barcodes, image, label, captureMs }) => {
+const onCapture = ({ barcodes, image, label, captureMs, turn = null }) => {
   const id = nextId++
   const outboxKey = `${batch}|${id}|${Date.now()}`
   outboxPut(outboxEntry(outboxKey, image, batch, queueLocation(), { barcodes })) // a camera shot exists nowhere else
-  queue.value.push(reactive({ id, outboxKey, name: label || '…', file: null, prepared: { barcodes, image }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null, timing: { capture_ms: captureMs || 0 } }))
+  queue.value.push(reactive({ id, outboxKey, name: label || '…', file: null, prepared: { barcodes, image, turn }, location: queueLocation(), fromCamera: true, issue: '', status: 'waiting', error: '', result: null, timing: { capture_ms: captureMs || 0 } }))
   run()
 }
 

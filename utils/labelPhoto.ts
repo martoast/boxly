@@ -41,12 +41,20 @@ function pixels(bmp: ImageBitmap, scale: number): ImageData {
 // no tracking yet, or only USPS (a UPS SurePost label also carries the UPS number)
 const needsMore = (raw: string[]) => { const c = trackingsFrom(raw); return !c.length || (c.some((x) => x.carrier === 'usps') && !c.some((x) => x.carrier === 'ups')) }
 
-async function decode(bmp: ImageBitmap): Promise<string[]> {
+// WHICH WAY THE LABEL IS TURNED (2026-12-14, a faster read on the phone): a shipping label's barcode is printed level, so the
+// rotation zxing reports for it (clockwise degrees) says how the label lies in the photo. Quarter turns clockwise, 0..3; null when no
+// barcode was found. The tracking barcode decides; else the first one decoded.
+const quarterTurns = (deg: number) => ((Math.round(deg / 90) % 4) + 4) % 4
+
+async function decode(bmp: ImageBitmap): Promise<{ raw: string[]; turn: number | null }> {
   prepare()
   const opts = { tryHarder: true, textMode: 'Plain', maxNumberOfSymbols: 20 } as const
   let raw: string[] = []
+  let turn: number | null = null // photos are prepared 6 at once: each decode keeps its own
   for (const scale of [1, 1.5]) {
     const found = await readBarcodes(pixels(bmp, scale), opts)
+    const main = found.find((r) => trackingsFrom([r.text]).length) || found[0]
+    if (turn === null && main && Number.isFinite(main.rotation)) turn = quarterTurns(main.rotation)
     raw = [...new Set([...raw, ...found.map((r) => r.text)])]
     if (trackingsFrom(raw).some((c) => c.carrier !== 'usps')) break
   }
@@ -59,7 +67,7 @@ async function decode(bmp: ImageBitmap): Promise<string[]> {
       if (!needsMore(raw)) break
     }
   }
-  return raw
+  return { raw, turn }
 }
 
 /** Live camera: decode one video frame (already drawn to a canvas). Fast settings: this runs several times a second. */
@@ -70,11 +78,11 @@ export async function decodeFrame(data: ImageData): Promise<string[]> {
 }
 
 /** Live camera capture: the full-resolution frame → its barcodes (one more careful pass) + the 1600 px JPEG. */
-export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes: string[]; image: Blob }> {
+export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes: string[]; image: Blob; turn: number | null }> {
   const bmp = await createImageBitmap(video)
   try {
-    const barcodes = await decode(bmp).catch(() => [] as string[])
-    return { barcodes, image: await jpeg(bmp) }
+    const { raw: barcodes, turn } = await decode(bmp).catch(() => ({ raw: [] as string[], turn: null }))
+    return { barcodes, image: await jpeg(bmp), turn }
   } finally {
     bmp.close()
   }
@@ -114,11 +122,11 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /** One picked photo → raw barcode texts + the small JPEG. Barcode failure never blocks the upload. */
-export async function prepareLabelPhoto(file: File): Promise<{ barcodes: string[]; image: Blob }> {
+export async function prepareLabelPhoto(file: File): Promise<{ barcodes: string[]; image: Blob; turn: number | null }> {
   const bmp = await createImageBitmap(file) // applies the photo's EXIF rotation
   try {
-    const barcodes = await decode(bmp).catch(() => [] as string[])
-    return { barcodes, image: await jpeg(bmp) }
+    const { raw: barcodes, turn } = await decode(bmp).catch(() => ({ raw: [] as string[], turn: null }))
+    return { barcodes, image: await jpeg(bmp), turn }
   } finally {
     bmp.close()
   }
