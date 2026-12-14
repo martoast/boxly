@@ -160,6 +160,10 @@
               </p>
               <p v-else-if="thread && !threadLoading" class="text-xs mt-0.5 text-amber-600 font-semibold">Invitado</p>
               <p v-if="thread?.id" class="text-[11px] text-gray-300 mt-0.5">Chat #{{ thread.id }}</p>
+              <!-- out of the customer's chats, kept here (Alex 2026-12-14): who removed it and when -->
+              <p v-if="thread?.deleted_at" class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold">
+                {{ thread.deleted_reason === 'limit' ? 'Archivado (límite de 10 chats)' : 'Borrado por el cliente' }} · {{ fmtDate(thread.deleted_at) }}
+              </p>
             </div>
             <button @click="closeThread" class="shrink-0 p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
