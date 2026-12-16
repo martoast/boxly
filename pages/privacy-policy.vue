@@ -98,6 +98,7 @@
                 7. {{ t.retentionTitle }}
               </h2>
               <p>{{ t.retentionText }}</p>
+              <p class="mt-4">{{ t.retentionChats }}</p>
             </section>
   
             <!-- Section 8: International Transfers -->
@@ -334,6 +335,10 @@ useHead({
     retentionText: {
       es: 'Mantenemos su información personal mientras su cuenta esté activa o según sea necesario para proporcionarle servicios. Retenemos y usamos su información según sea necesario para cumplir con nuestras obligaciones legales, resolver disputas y hacer cumplir nuestros acuerdos.',
       en: 'We maintain your personal information while your account is active or as needed to provide you services. We retain and use your information as necessary to comply with our legal obligations, resolve disputes, and enforce our agreements.'
+    },
+    retentionChats: {
+      es: 'Conversaciones con el asistente de compras: cuando borra un chat, desaparece de su cuenta, pero conservamos una copia para atención al cliente, el seguimiento de sus pedidos y la resolución de disputas, mientras su cuenta esté activa. Si desea que la eliminemos definitivamente, escríbanos a contact@boxly.mx.',
+      en: 'Conversations with the shopping assistant: when you delete a chat it disappears from your account, but we keep a copy for customer support, order follow-up and dispute resolution while your account is active. To have it permanently deleted, write to contact@boxly.mx.'
     },
     internationalTitle: {
       es: 'Transferencias Internacionales',
