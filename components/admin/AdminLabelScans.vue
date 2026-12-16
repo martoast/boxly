@@ -695,7 +695,9 @@ const readLocally = async (barcodes, image, turn = null, stats = {}) => {
     const reader = await labelReader(apiNs.value, readerGet)
     const r = await readOne(async () => {
       const bmp = await createImageBitmap(image)
-      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }, { firstTurn: turn }) } finally { bmp.close() }
+      // the barcode's turn is only RECORDED for now (timing.turn): reading it first (firstTurn) changes which pass names the label,
+      // so it waits until the live scans show the turn matches the rotation that read the name (2026-12-16)
+      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }) } finally { bmp.close() }
     })
     // where the phone's read time goes (label_scans.timing): model parts, how many rotations it took
     if (!('error' in r)) Object.assign(stats, { det_ms: r.ms?.det, cls_ms: r.ms?.cls, rec_ms: r.ms?.rec, passes: r.passes_run, turn: turn ?? -1 })
