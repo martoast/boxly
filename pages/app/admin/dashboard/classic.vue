@@ -1626,7 +1626,7 @@ const translations = {
   adsHint: { es: "Línea punteada: los clientes que los anuncios por sí solos traían por cada peso (según los meses de crecimiento por anuncios). Arriba de ella: el efecto bola de nieve — recomendaciones, clientes que regresan, búsqueda.", en: "Dashed line: the sign-ups ads alone brought per peso (from the ad-driven months). Above it: the snowball — word of mouth, returning customers, search." },
   adsSpendSeries: { es: "Gasto en anuncios", en: "Ad spend" },
   adsExpectedSeries: { es: "Esperado solo por anuncios", en: "Expected from ads alone" },
-  adsMark: { es: "Enfoque en operaciones", en: "Focus on operations" },
+  adsMark: { es: "Cambio en Aduanas", en: "Customs change" },
   adsEra: { es: "crecimiento por anuncios", en: "ad-driven growth" },
   adsSince: { es: "Desde", en: "Since" },
   adsBeyond: { es: "clientes", en: "customers" },
