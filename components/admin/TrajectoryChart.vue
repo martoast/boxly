@@ -29,9 +29,13 @@ const props = defineProps({
   format: { type: String, default: 'number' }, // number | currency
   colors: { type: Array, default: () => ['#2E6BB7', '#ef4444', '#10b981', '#f59e0b'] },
   height: { type: Number, default: 320 },
-  // two scales: series[0] money as bars on the left, series[1] a count as a line on the right (type="line")
+  // two scales: series[0] money as bars on the left, series[1] a count as a line on the right (type="line"); any further series
+  // share the right scale as dashed lines
   dual: { type: Boolean, default: false },
+  // a labelled vertical line at one category (e.g. { x: 'Sep 2026', text: '…' })
+  markX: { type: Object, default: null },
 })
+const rightName = computed(() => props.series[1]?.name)
 
 const compactCurrency = (v) =>
   '$' + new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(v ?? 0)
@@ -54,9 +58,13 @@ const chartOptions = computed(() => ({
   dataLabels: { enabled: false },
   stroke: {
     curve: 'smooth',
-    width: props.dual ? [0, 3] : props.type === 'bar' ? 0 : 3,
+    width: props.dual ? props.series.map((_, i) => (i === 0 ? 0 : i === 1 ? 3 : 2)) : props.type === 'bar' ? 0 : 3,
+    dashArray: props.dual ? props.series.map((_, i) => (i > 1 ? 6 : 0)) : 0,
     lineCap: 'round',
   },
+  annotations: props.markX
+    ? { xaxis: [{ x: props.markX.x, borderColor: '#94a3b8', strokeDashArray: 4, label: { text: props.markX.text, orientation: 'horizontal', borderWidth: 0, style: { background: '#f1f5f9', color: '#475569', fontSize: '11px', fontWeight: 600 } } }] }
+    : {},
   fill: props.type === 'area'
     ? {
         type: 'gradient',
@@ -82,10 +90,9 @@ const chartOptions = computed(() => ({
     labels: { style: { colors: '#94a3b8', fontSize: '11px' }, rotate: -45, rotateAlways: false, hideOverlappingLabels: true },
   },
   yaxis: props.dual
-    ? [
-        { labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactCurrency } },
-        { opposite: true, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactNumber } },
-      ]
+    ? props.series.map((s, i) => (i === 0
+        ? { seriesName: s.name, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactCurrency } }
+        : { seriesName: rightName.value, opposite: true, show: i === 1, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactNumber } }))
     : {
         labels: {
           style: { colors: '#94a3b8', fontSize: '11px' },
@@ -104,7 +111,7 @@ const chartOptions = computed(() => ({
     theme: 'light',
     shared: true,
     intersect: false,
-    y: { formatter: (v, o) => ((props.dual ? o?.seriesIndex === 0 : isCurrency.value) ? fullCurrency(v) : compactNumber(v)) },
+    y: { formatter: (v, o) => (v == null ? '—' : (props.dual ? o?.seriesIndex === 0 : isCurrency.value) ? fullCurrency(v) : compactNumber(v)) },
   },
 }))
 </script>

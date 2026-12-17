@@ -1176,13 +1176,22 @@
             dual
             :categories="categories"
             :series="adSeries"
-            :colors="['#f59e0b', '#2E6BB7']"
+            :mark-x="adsMark"
+            :colors="['#f59e0b', '#2E6BB7', '#94a3b8']"
+            :height="360"
           >
             <template #action>
-              <div v-if="adStats" class="text-right shrink-0">
-                <p class="text-[11px] font-medium text-gray-400">{{ t.adsCac }}</p>
-                <p class="text-base font-bold text-gray-900">${{ formatMoney(adStats.cac) }}</p>
-                <p class="text-[11px] text-gray-400 mt-0.5">{{ t.adsCorr }}: <span class="font-semibold text-gray-700">{{ adStats.r.toFixed(2) }}</span></p>
+              <div v-if="adStats" class="flex gap-6 text-right shrink-0">
+                <div>
+                  <p class="text-[11px] font-medium text-gray-400">{{ adStats.eraFrom }} – {{ adStats.eraTo }} · {{ t.adsEra }}</p>
+                  <p class="text-base font-bold text-gray-900">{{ t.adsCorr }} {{ adStats.r.toFixed(2) }}</p>
+                  <p class="text-[11px] text-gray-500">${{ formatMoney(adStats.eraCac) }} {{ t.adsPerCustomer }}</p>
+                </div>
+                <div v-if="adStats.after">
+                  <p class="text-[11px] font-medium text-gray-400">{{ t.adsSince }} {{ adStats.after.from }}</p>
+                  <p class="text-base font-bold text-emerald-600">+{{ adStats.after.beyond }} {{ t.adsBeyond }}</p>
+                  <p class="text-[11px] text-gray-500">{{ t.adsBeyondHint }} ({{ adStats.after.share }}% {{ t.adsOfSignups }}) · ${{ formatMoney(adStats.after.cac) }} {{ t.adsPerCustomer }}</p>
+                </div>
               </div>
             </template>
           </TrajectoryChart>
@@ -1262,26 +1271,46 @@ const retainedAllTime = computed(() =>
   (trajectory.value ?? []).reduce((sum, m) => sum + (m.retained ?? 0), 0)
 );
 
-// Ad spend (bars, left) against new customers (line, right), monthly.
+// THE SNOWBALL (Alex 2026-12-17): until Aug 2026 growth came from ads — sign-ups followed ad spend almost one for one. From
+// Sep 2026 the focus moved to operations, spend went down and sign-ups did not. The ads months give "what ads alone bring"
+// (a straight line: sign-ups per peso of spend); every month after it shows how many came beyond that.
+const ADS_ERA_END = "2026-08";
+const adStats = computed(() => {
+  const withAds = (trajectory.value ?? []).filter((m) => (m.ad_spend ?? 0) > 0);
+  const era = withAds.filter((m) => m.month <= ADS_ERA_END);
+  const after = withAds.filter((m) => m.month > ADS_ERA_END);
+  if (era.length < 3) return null;
+  const x = era.map((m) => m.ad_spend), y = era.map((m) => m.new_customers);
+  const sum = (a) => a.reduce((s, v) => s + v, 0);
+  const mx = sum(x) / x.length, my = sum(y) / y.length;
+  let sxy = 0, sxx = 0, syy = 0;
+  x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; syy += (y[i] - my) ** 2; });
+  const slope = sxx ? sxy / sxx : 0;
+  const expected = (spend) => Math.max(0, my + slope * (spend - mx));
+  const cac = (rows) => { const c = sum(rows.map((m) => m.new_customers)); return c ? sum(rows.map((m) => m.ad_spend)) / c : 0 };
+  const afterCustomers = sum(after.map((m) => m.new_customers));
+  const beyond = Math.round(sum(after.map((m) => m.new_customers - expected(m.ad_spend))));
+  return {
+    expected,
+    eraFrom: era[0].label, eraTo: era[era.length - 1].label,
+    r: sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0,
+    eraCac: cac(era),
+    after: after.length ? { from: after[0].label, beyond, share: afterCustomers ? Math.round((beyond / afterCustomers) * 100) : 0, cac: cac(after) } : null,
+  };
+});
+// Ad spend (bars, left) against new customers (line, right) and what ads alone would have brought (dashed), monthly.
 const adSeries = computed(() => {
   const rows = trajectory.value ?? [];
+  const s = adStats.value;
   return [
     { name: t.value.adsSpendSeries, type: "column", data: rows.map((m) => m.ad_spend ?? 0) },
     { name: t.value.newCustomersSeries, type: "line", data: rows.map((m) => m.new_customers ?? 0) },
+    ...(s ? [{ name: t.value.adsExpectedSeries, type: "line", data: rows.map((m) => ((m.ad_spend ?? 0) > 0 ? Math.round(s.expected(m.ad_spend)) : null)) }] : []),
   ];
 });
-// Over the months that had ad spend: what a customer cost, and how closely sign-ups follow spend (Pearson r, −1…1).
-const adStats = computed(() => {
-  const rows = (trajectory.value ?? []).filter((m) => (m.ad_spend ?? 0) > 0);
-  if (rows.length < 3) return null;
-  const x = rows.map((m) => m.ad_spend);
-  const y = rows.map((m) => m.new_customers);
-  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
-  const mx = mean(x), my = mean(y);
-  let sxy = 0, sxx = 0, syy = 0;
-  x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; syy += (y[i] - my) ** 2; });
-  const customers = y.reduce((s, v) => s + v, 0);
-  return { cac: customers ? x.reduce((s, v) => s + v, 0) / customers : 0, r: sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0 };
+const adsMark = computed(() => {
+  const first = (trajectory.value ?? []).find((m) => m.month > ADS_ERA_END);
+  return first ? { x: first.label, text: t.value.adsMark } : null;
 });
 
 const salesSeries = computed(() => {
@@ -1594,9 +1623,16 @@ const translations = {
   salesSeries: { es: "Ventas (PRs)", en: "Sales (PRs)" },
   ordersSeries: { es: "Órdenes", en: "Orders" },
   adsTitle: { es: "Publicidad vs clientes nuevos", en: "Ad spend vs new customers" },
-  adsHint: { es: "Gasto en anuncios (gastos de la categoría Anuncios) y registros del mismo mes", en: "Ad spend (Ads expenses) and sign-ups in the same month" },
+  adsHint: { es: "Línea punteada: los clientes que los anuncios por sí solos traían por cada peso (según los meses de crecimiento por anuncios). Arriba de ella: el efecto bola de nieve — recomendaciones, clientes que regresan, búsqueda.", en: "Dashed line: the sign-ups ads alone brought per peso (from the ad-driven months). Above it: the snowball — word of mouth, returning customers, search." },
   adsSpendSeries: { es: "Gasto en anuncios", en: "Ad spend" },
-  adsCac: { es: "Costo por cliente (meses con anuncios)", en: "Cost per customer (months with ads)" },
+  adsExpectedSeries: { es: "Esperado solo por anuncios", en: "Expected from ads alone" },
+  adsMark: { es: "Enfoque en operaciones", en: "Focus on operations" },
+  adsEra: { es: "crecimiento por anuncios", en: "ad-driven growth" },
+  adsSince: { es: "Desde", en: "Since" },
+  adsBeyond: { es: "clientes", en: "customers" },
+  adsBeyondHint: { es: "más allá de los anuncios", en: "beyond ads" },
+  adsOfSignups: { es: "de los registros", en: "of sign-ups" },
+  adsPerCustomer: { es: "por cliente", en: "per customer" },
   adsCorr: { es: "Correlación", en: "Correlation" },
   loadingChart: { es: "Cargando gráficos...", en: "Loading charts..." },
   noData: { es: "Aún no hay datos para graficar", en: "No data to chart yet" },
