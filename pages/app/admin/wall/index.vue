@@ -151,6 +151,8 @@ const tween = (getTarget) => {
   const val = ref(0);
   let raf = null;
   watch(getTarget, (to) => {
+    // the server has no animation frames: an opened (not navigated-to) wall failed with "requestAnimationFrame is not defined"
+    if (import.meta.server) { val.value = to; return; }
     if (raf) cancelAnimationFrame(raf);
     const from = val.value;
     const start = performance.now();
