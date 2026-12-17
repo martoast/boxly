@@ -1168,6 +1168,24 @@
               :colors="['#2E6BB7']"
             />
           </div>
+          <!-- Ad spend vs new customers, month by month (always monthly: a running total would correlate by itself) -->
+          <TrajectoryChart
+            :title="t.adsTitle"
+            :subtitle="t.adsHint"
+            type="line"
+            dual
+            :categories="categories"
+            :series="adSeries"
+            :colors="['#f59e0b', '#2E6BB7']"
+          >
+            <template #action>
+              <div v-if="adStats" class="text-right shrink-0">
+                <p class="text-[11px] font-medium text-gray-400">{{ t.adsCac }}</p>
+                <p class="text-base font-bold text-gray-900">${{ formatMoney(adStats.cac) }}</p>
+                <p class="text-[11px] text-gray-400 mt-0.5">{{ t.adsCorr }}: <span class="font-semibold text-gray-700">{{ adStats.r.toFixed(2) }}</span></p>
+              </div>
+            </template>
+          </TrajectoryChart>
         </div>
       </div>
     </div>
@@ -1243,6 +1261,28 @@ const retainedSeries = computed(() => {
 const retainedAllTime = computed(() =>
   (trajectory.value ?? []).reduce((sum, m) => sum + (m.retained ?? 0), 0)
 );
+
+// Ad spend (bars, left) against new customers (line, right), monthly.
+const adSeries = computed(() => {
+  const rows = trajectory.value ?? [];
+  return [
+    { name: t.value.adsSpendSeries, type: "column", data: rows.map((m) => m.ad_spend ?? 0) },
+    { name: t.value.newCustomersSeries, type: "line", data: rows.map((m) => m.new_customers ?? 0) },
+  ];
+});
+// Over the months that had ad spend: what a customer cost, and how closely sign-ups follow spend (Pearson r, −1…1).
+const adStats = computed(() => {
+  const rows = (trajectory.value ?? []).filter((m) => (m.ad_spend ?? 0) > 0);
+  if (rows.length < 3) return null;
+  const x = rows.map((m) => m.ad_spend);
+  const y = rows.map((m) => m.new_customers);
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const mx = mean(x), my = mean(y);
+  let sxy = 0, sxx = 0, syy = 0;
+  x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2; syy += (y[i] - my) ** 2; });
+  const customers = y.reduce((s, v) => s + v, 0);
+  return { cac: customers ? x.reduce((s, v) => s + v, 0) / customers : 0, r: sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0 };
+});
 
 const salesSeries = computed(() => {
   const rows = trajectory.value ?? [];
@@ -1553,6 +1593,11 @@ const translations = {
   salesAndOrders: { es: "Ventas y órdenes", en: "Sales & orders" },
   salesSeries: { es: "Ventas (PRs)", en: "Sales (PRs)" },
   ordersSeries: { es: "Órdenes", en: "Orders" },
+  adsTitle: { es: "Publicidad vs clientes nuevos", en: "Ad spend vs new customers" },
+  adsHint: { es: "Gasto en anuncios (gastos de la categoría Anuncios) y registros del mismo mes", en: "Ad spend (Ads expenses) and sign-ups in the same month" },
+  adsSpendSeries: { es: "Gasto en anuncios", en: "Ad spend" },
+  adsCac: { es: "Costo por cliente (meses con anuncios)", en: "Cost per customer (months with ads)" },
+  adsCorr: { es: "Correlación", en: "Correlation" },
   loadingChart: { es: "Cargando gráficos...", en: "Loading charts..." },
   noData: { es: "Aún no hay datos para graficar", en: "No data to chart yet" },
 };

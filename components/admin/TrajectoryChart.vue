@@ -29,6 +29,8 @@ const props = defineProps({
   format: { type: String, default: 'number' }, // number | currency
   colors: { type: Array, default: () => ['#2E6BB7', '#ef4444', '#10b981', '#f59e0b'] },
   height: { type: Number, default: 320 },
+  // two scales: series[0] money as bars on the left, series[1] a count as a line on the right (type="line")
+  dual: { type: Boolean, default: false },
 })
 
 const compactCurrency = (v) =>
@@ -52,7 +54,7 @@ const chartOptions = computed(() => ({
   dataLabels: { enabled: false },
   stroke: {
     curve: 'smooth',
-    width: props.type === 'bar' ? 0 : 3,
+    width: props.dual ? [0, 3] : props.type === 'bar' ? 0 : 3,
     lineCap: 'round',
   },
   fill: props.type === 'area'
@@ -79,12 +81,17 @@ const chartOptions = computed(() => ({
     tooltip: { enabled: false },
     labels: { style: { colors: '#94a3b8', fontSize: '11px' }, rotate: -45, rotateAlways: false, hideOverlappingLabels: true },
   },
-  yaxis: {
-    labels: {
-      style: { colors: '#94a3b8', fontSize: '11px' },
-      formatter: (v) => (isCurrency.value ? compactCurrency(v) : compactNumber(v)),
-    },
-  },
+  yaxis: props.dual
+    ? [
+        { labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactCurrency } },
+        { opposite: true, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactNumber } },
+      ]
+    : {
+        labels: {
+          style: { colors: '#94a3b8', fontSize: '11px' },
+          formatter: (v) => (isCurrency.value ? compactCurrency(v) : compactNumber(v)),
+        },
+      },
   legend: {
     position: 'top',
     horizontalAlign: 'right',
@@ -97,7 +104,7 @@ const chartOptions = computed(() => ({
     theme: 'light',
     shared: true,
     intersect: false,
-    y: { formatter: (v) => (isCurrency.value ? fullCurrency(v) : compactNumber(v)) },
+    y: { formatter: (v, o) => ((props.dual ? o?.seriesIndex === 0 : isCurrency.value) ? fullCurrency(v) : compactNumber(v)) },
   },
 }))
 </script>
