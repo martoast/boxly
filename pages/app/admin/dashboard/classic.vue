@@ -1195,6 +1195,35 @@
               </div>
             </template>
           </TrajectoryChart>
+          <!-- Sign-up → first paid box: of each month's sign-ups, how many paid a box within 60 days -->
+          <TrajectoryChart
+            :title="t.actTitle"
+            :subtitle="t.actHint"
+            type="line"
+            dual
+            left-format="number"
+            right-format="percent"
+            :categories="categories"
+            :series="activationSeries"
+            :mark-x="adsMark"
+            :colors="['#cbd5e1', '#10b981', '#10b981']"
+            :height="360"
+          >
+            <template #action>
+              <div v-if="activationStats" class="flex gap-6 text-right shrink-0">
+                <div>
+                  <p class="text-[11px] font-medium text-gray-400">{{ activationStats.from }} – {{ activationStats.to }}</p>
+                  <p class="text-base font-bold text-emerald-600">{{ activationStats.pct }}% {{ t.actPaid }}</p>
+                  <p class="text-[11px] text-gray-500">{{ t.actMedian }} {{ activationStats.median }} {{ t.actDays }}</p>
+                </div>
+                <div v-if="activationStats.costPerPaying">
+                  <p class="text-[11px] font-medium text-gray-400">{{ t.actCostTitle }}</p>
+                  <p class="text-base font-bold text-gray-900">${{ formatMoney(activationStats.costPerPaying) }}</p>
+                  <p class="text-[11px] text-gray-500">{{ t.actCostHint }}</p>
+                </div>
+              </div>
+            </template>
+          </TrajectoryChart>
         </div>
       </div>
     </div>
@@ -1311,6 +1340,35 @@ const adSeries = computed(() => {
 const adsMark = computed(() => {
   const first = (trajectory.value ?? []).find((m) => m.month > ADS_ERA_END);
   return first ? { x: first.label, text: t.value.adsMark } : null;
+});
+
+// SIGN-UP → FIRST PAID BOX (Alex 2026-12-17): bars = sign-ups, line = % who paid a box within 60 days. A month whose 60 days
+// are still running is dashed (it can only go up).
+const activationSeries = computed(() => {
+  const rows = trajectory.value ?? [];
+  const pct = (m) => (m.new_customers ? Math.round((m.activated_60d / m.new_customers) * 1000) / 10 : null);
+  const lastDone = rows.map((m) => m.activation_complete).lastIndexOf(true);
+  return [
+    { name: t.value.newCustomersSeries, type: "column", data: rows.map((m) => m.new_customers ?? 0) },
+    { name: t.value.actSeries, type: "line", data: rows.map((m) => (m.activation_complete ? pct(m) : null)) },
+    // the running months, joined to the last finished one
+    { name: t.value.actRunning, type: "line", data: rows.map((m, i) => (!m.activation_complete || i === lastDone ? pct(m) : null)) },
+  ];
+});
+// The last 3 finished months: % that paid, median days to the first box, and what a PAYING customer cost in ads.
+const activationStats = computed(() => {
+  const done = (trajectory.value ?? []).filter((m) => m.activation_complete && m.new_customers > 0).slice(-3);
+  if (!done.length) return null;
+  const sum = (a) => a.reduce((s, v) => s + v, 0);
+  const paid = sum(done.map((m) => m.activated_60d));
+  const days = done.flatMap((m) => m.activation_days ?? []).sort((a, b) => a - b);
+  const spend = sum(done.map((m) => m.ad_spend ?? 0));
+  return {
+    from: done[0].label, to: done[done.length - 1].label,
+    pct: Math.round((paid / sum(done.map((m) => m.new_customers))) * 100),
+    median: days.length ? days[Math.floor(days.length / 2)] : 0,
+    costPerPaying: paid && spend ? spend / paid : 0,
+  };
 });
 
 const salesSeries = computed(() => {
@@ -1634,6 +1692,15 @@ const translations = {
   adsOfSignups: { es: "de los registros", en: "of sign-ups" },
   adsPerCustomer: { es: "por cliente", en: "per customer" },
   adsCorr: { es: "Correlación", en: "Correlation" },
+  actTitle: { es: "Registro → primera caja pagada", en: "Sign-up → first paid box" },
+  actHint: { es: "Barras: registros del mes. Línea: % que pagó su primera caja dentro de 60 días. Punteada: meses cuyos 60 días siguen corriendo (solo puede subir).", en: "Bars: sign-ups. Line: % who paid their first box within 60 days. Dashed: months whose 60 days are still running (it can only go up)." },
+  actSeries: { es: "Pagaron caja en 60 días", en: "Paid a box within 60 days" },
+  actRunning: { es: "En curso", en: "Still running" },
+  actPaid: { es: "pagaron caja", en: "paid a box" },
+  actMedian: { es: "mediana", en: "median" },
+  actDays: { es: "días a la primera caja", en: "days to the first box" },
+  actCostTitle: { es: "Costo por cliente que paga", en: "Cost per paying customer" },
+  actCostHint: { es: "anuncios ÷ clientes que pagaron, mismos meses", en: "ad spend ÷ paying customers, same months" },
   loadingChart: { es: "Cargando gráficos...", en: "Loading charts..." },
   noData: { es: "Aún no hay datos para graficar", en: "No data to chart yet" },
 };

@@ -32,6 +32,8 @@ const props = defineProps({
   // two scales: series[0] money as bars on the left, series[1] a count as a line on the right (type="line"); any further series
   // share the right scale as dashed lines
   dual: { type: Boolean, default: false },
+  leftFormat: { type: String, default: 'currency' }, // dual: currency | number
+  rightFormat: { type: String, default: 'number' }, // dual: number | percent
   // a labelled vertical line at one category (e.g. { x: 'Sep 2026', text: '…' })
   markX: { type: Object, default: null },
 })
@@ -45,6 +47,10 @@ const compactNumber = (v) =>
   new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(v ?? 0)
 
 const isCurrency = computed(() => props.format === 'currency')
+const percent = (v) => `${Math.round(v ?? 0)}%`
+const leftAxis = (v) => (props.leftFormat === 'currency' ? compactCurrency(v) : compactNumber(v))
+const rightAxis = (v) => (props.rightFormat === 'percent' ? percent(v) : compactNumber(v))
+const dualTip = (v, i) => (i === 0 ? (props.leftFormat === 'currency' ? fullCurrency(v) : compactNumber(v)) : rightAxis(v))
 
 const chartOptions = computed(() => ({
   chart: {
@@ -91,8 +97,8 @@ const chartOptions = computed(() => ({
   },
   yaxis: props.dual
     ? props.series.map((s, i) => (i === 0
-        ? { seriesName: s.name, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactCurrency } }
-        : { seriesName: rightName.value, opposite: true, show: i === 1, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: compactNumber } }))
+        ? { seriesName: s.name, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: leftAxis } }
+        : { seriesName: rightName.value, opposite: true, show: i === 1, ...(props.rightFormat === 'percent' ? { min: 0 } : {}), labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: rightAxis } }))
     : {
         labels: {
           style: { colors: '#94a3b8', fontSize: '11px' },
@@ -111,7 +117,7 @@ const chartOptions = computed(() => ({
     theme: 'light',
     shared: true,
     intersect: false,
-    y: { formatter: (v, o) => (v == null ? '—' : (props.dual ? o?.seriesIndex === 0 : isCurrency.value) ? fullCurrency(v) : compactNumber(v)) },
+    y: { formatter: (v, o) => (v == null ? '—' : props.dual ? dualTip(v, o?.seriesIndex) : isCurrency.value ? fullCurrency(v) : compactNumber(v)) },
   },
 }))
 </script>
