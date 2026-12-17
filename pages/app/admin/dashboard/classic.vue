@@ -1347,12 +1347,11 @@ const adsMark = computed(() => {
 const activationSeries = computed(() => {
   const rows = trajectory.value ?? [];
   const pct = (m) => (m.new_customers ? Math.round((m.activated_60d / m.new_customers) * 1000) / 10 : null);
-  const lastDone = rows.map((m) => m.activation_complete).lastIndexOf(true);
   return [
     { name: t.value.newCustomersSeries, type: "column", data: rows.map((m) => m.new_customers ?? 0) },
     { name: t.value.actSeries, type: "line", data: rows.map((m) => (m.activation_complete ? pct(m) : null)) },
-    // the running months, joined to the last finished one
-    { name: t.value.actRunning, type: "line", data: rows.map((m, i) => (!m.activation_complete || i === lastDone ? pct(m) : null)) },
+    // the running months only: each month is in one of the two lines, so its tooltip shows one %
+    { name: t.value.actRunning, type: "line", data: rows.map((m) => (m.activation_complete ? null : pct(m))) },
   ];
 });
 // The last 3 finished months: % that paid, median days to the first box, and what a PAYING customer cost in ads.

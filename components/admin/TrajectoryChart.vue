@@ -117,6 +117,7 @@ const chartOptions = computed(() => ({
     theme: 'light',
     shared: true,
     intersect: false,
+    hideEmptySeries: true, // a series with no value that month (a dashed "running" line, months without ads) is left out, not "—"
     y: { formatter: (v, o) => (v == null ? '—' : props.dual ? dualTip(v, o?.seriesIndex) : isCurrency.value ? fullCurrency(v) : compactNumber(v)) },
   },
 }))
