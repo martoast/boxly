@@ -30,6 +30,8 @@ export interface ReadResult {
   model: string;
   ms: { det: number; cls: number; rec: number; total: number };
   passes_run: number;
+  /** name candidates the FIRST rotation read found (how often reading on would change the name: label_scans.timing.p0_priority) */
+  first_priority: number;
   /** printed tracking from OCR text (check-digit valid, or carrier named on the label); apply only when
    *  the barcodes gave no tracking. null when OCR didn't run (2D fast path). */
   printed_tracking: string | null;
@@ -76,6 +78,7 @@ export async function readLabelCore(models: OcrModels, src: Img, parsed: ParsedB
   const toLines = (cs: Candidate[]): NameLine[] => cs.map((x) => ({ text: x.text, score: r3(x.score), source: x.source }));
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const passes: PassResult[] = [];
+  let firstPriority = 0;
   const ocrTexts: string[] = [];
   if (twoD.length && !opts.forceOcr) { // 2D fast path: the barcode names the recipient exactly, skip OCR
     passes.push({ rotation: 0, name: twoD[0].text, name_lines: toLines(twoD) });
@@ -91,6 +94,7 @@ export async function readLabelCore(models: OcrModels, src: Img, parsed: ParsedB
       const lines = boxes.map((b) => makeOcrLine(b.text, b.score, b.box));
       for (const l of lines) ocrTexts.push(l.text);
       const [priority, full] = extractTieredCandidates(lines);
+      if (!passes.length) firstPriority = priority.length;
       const nl = toLines([...twoD, ...priority, ...full]);
       passes.push({ rotation: deg, name: nl.length ? nl[0].text : null, name_lines: nl });
       if (rule === "boxly" && lines.some((l) => boxlyLine(l.text))) break;
@@ -111,6 +115,7 @@ export async function readLabelCore(models: OcrModels, src: Img, parsed: ParsedB
     model,
     ms: { det: Math.round(t.det), cls: Math.round(t.cls), rec: Math.round(t.rec), total: Math.round(now() - t0) },
     passes_run: twoD.length && !opts.forceOcr ? 0 : passes.length,
+    first_priority: firstPriority,
     ...pr,
   };
 }
