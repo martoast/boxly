@@ -30,7 +30,7 @@ export interface ReadResult {
   model: string;
   ms: { det: number; cls: number; rec: number; total: number };
   passes_run: number;
-  /** name candidates the FIRST rotation read found (how often reading on would change the name: label_scans.timing.p0_priority) */
+  /** name candidates the FIRST rotation read found (how often reading on would change the name: label_scans.timing.first_priority) */
   first_priority: number;
   /** printed tracking from OCR text (check-digit valid, or carrier named on the label); apply only when
    *  the barcodes gave no tracking. null when OCR didn't run (2D fast path). */

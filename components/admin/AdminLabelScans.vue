@@ -700,7 +700,7 @@ const readLocally = async (barcodes, image, turn = null, stats = {}) => {
       try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }) } finally { bmp.close() }
     })
     // where the phone's read time goes (label_scans.timing): model parts, how many rotations it took
-    if (!('error' in r)) Object.assign(stats, { det_ms: r.ms?.det, cls_ms: r.ms?.cls, rec_ms: r.ms?.rec, passes: r.passes_run, p0_priority: r.first_priority, turn: turn ?? -1 })
+    if (!('error' in r)) Object.assign(stats, { det_ms: r.ms?.det, cls_ms: r.ms?.cls, rec_ms: r.ms?.rec, passes: r.passes_run, first_priority: r.first_priority, turn: turn ?? -1 })
     if ('error' in r) console.error('[label-reader]', r.error, r.detail || '')
     else {
       passes = r.passes.slice(0, 4).map((p) => ({ rotation: p.rotation, name: p.name ? p.name.slice(0, 255) : null, name_lines: p.name_lines.slice(0, 40).map((l) => ({ text: l.text.slice(0, 255), score: l.score, source: l.source })) }))
