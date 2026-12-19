@@ -60,6 +60,35 @@
         </div>
       </section>
 
+      <!-- META ADS (click-to-message, from Suite) -->
+      <section v-if="data.meta_ads" class="bg-white rounded-2xl shadow-sm border border-border p-5">
+        <h3 class="text-base font-bold text-gray-900">{{ t.metaTitle }}</h3>
+        <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.metaHint }} {{ metaSince }}</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm min-w-[720px]">
+            <thead><tr class="text-xs text-gray-400 text-left">
+              <th class="font-medium pb-2">{{ t.metaAd }}</th><th class="font-medium pb-2 text-right">{{ t.metaSpend }}</th><th class="font-medium pb-2 text-right">{{ t.metaClicks }}</th>
+              <th class="font-medium pb-2 text-right">{{ t.metaConv }}</th><th class="font-medium pb-2 text-right">{{ t.metaPerConv }}</th><th class="font-medium pb-2 text-right">{{ t.metaAccounts }}</th>
+              <th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th><th class="font-medium pb-2 text-right">{{ t.paidBoxCol }}</th><th class="font-medium pb-2 text-right">{{ t.metaPerPaid }}</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="a in data.meta_ads.ads" :key="a.ad_id" class="border-t border-gray-100">
+                <td class="py-2"><p class="font-medium text-gray-800">{{ a.ad_name || a.ad_id }}</p><p class="text-xs text-gray-400">{{ a.campaign_name }}</p></td>
+                <td class="py-2 text-right tabular-nums">{{ money(a.spend) }}</td>
+                <td class="py-2 text-right tabular-nums">{{ a.clicks }}</td>
+                <td class="py-2 text-right tabular-nums">{{ a.conversations }}</td>
+                <td class="py-2 text-right tabular-nums text-gray-500">{{ a.conversations ? money(a.spend / a.conversations) : '—' }}</td>
+                <td class="py-2 text-right tabular-nums">{{ a.accounts }} <span class="text-gray-400">/ {{ a.leads }}</span></td>
+                <td class="py-2 text-right tabular-nums">{{ a.signups }}</td>
+                <td class="py-2 text-right tabular-nums font-semibold">{{ a.paid_box }}</td>
+                <td class="py-2 text-right tabular-nums text-gray-500">{{ a.paid_box ? money(a.spend / a.paid_box) : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!data.meta_ads.ads.length" class="text-sm text-gray-400">{{ t.visNone }}</p>
+      </section>
+
       <!-- ACQUISITION + SIGN-UP FUNNEL -->
       <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
@@ -328,6 +357,15 @@ const t = createTranslations({
   desktop: { es: "Computadora", en: "Desktop" },
   tablet: { es: "Tablet", en: "Tablet" },
   direct: { es: "Directo (sin fuente)", en: "Direct (no source)" },
+  metaTitle: { es: "Anuncios de Meta (90 días)", en: "Meta ads (90 days)" },
+  metaHint: { es: "Anuncios de mensaje (WhatsApp / Messenger), vía Suite. Gasto y conversaciones de Meta; quién escribió desde cada anuncio se cruza con las cuentas de Boxly por teléfono o correo. Quién escribió se registra desde", en: "Click-to-message ads (WhatsApp / Messenger), via Suite. Spend and conversations from Meta; who wrote from each ad is matched to Boxly accounts by phone or email. Who wrote is recorded since" },
+  metaAd: { es: "Anuncio", en: "Ad" },
+  metaSpend: { es: "Gasto", en: "Spend" },
+  metaClicks: { es: "Clics", en: "Clicks" },
+  metaConv: { es: "Conversaciones", en: "Conversations" },
+  metaPerConv: { es: "Por conversación", en: "Per conversation" },
+  metaAccounts: { es: "Cuentas / escribieron", en: "Accounts / wrote" },
+  metaPerPaid: { es: "Por caja pagada", en: "Per paid box" },
   acqTitle: { es: "Adquisición: de dónde llegan los clientes que pagan", en: "Acquisition: where paying customers come from" },
   acqHint: { es: "Cuentas nuevas (90 días) por la primera visita de su navegador, y cuántas ya pagaron una caja.", en: "New accounts (90 days) by their browser's first visit, and how many have paid a box." },
   paidBoxCol: { es: "Pagaron caja", en: "Paid a box" },
@@ -406,6 +444,8 @@ const visGroups = computed(() => [
   { title: t.value.visBrowser, rows: vis.value?.browsers ?? {} },
   { title: t.value.visCountry, rows: vis.value?.countries ?? {} },
 ]);
+
+const metaSince = computed(() => (data.value?.meta_ads?.referrals_since ? new Date(data.value.meta_ads.referrals_since).toLocaleDateString("es-MX", { day: "numeric", month: "long" }) : "—"));
 
 // acquisition, funnel, engagement, payments, features, inactivity
 const funnel = computed(() => {
