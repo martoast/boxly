@@ -60,86 +60,6 @@
         </div>
       </section>
 
-      <!-- ACQUISITION + SIGN-UP FUNNEL -->
-      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.acqTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.acqHint }}</p>
-          <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th><th class="font-medium pb-2 text-right">{{ t.paidBoxCol }}</th><th class="font-medium pb-2 text-right">%</th></tr></thead>
-            <tbody>
-              <tr v-for="r in data.acquisition.sources" :key="r.source" class="border-t border-gray-100">
-                <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
-                <td class="py-2 text-right tabular-nums">{{ r.signups }}</td>
-                <td class="py-2 text-right tabular-nums">{{ r.paid_box }}</td>
-                <td class="py-2 text-right tabular-nums text-gray-500">{{ share(r.paid_box, r.signups) }}%</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="!data.acquisition.sources.length" class="text-sm text-gray-400">{{ t.visNone }}</p>
-          <p class="text-xs text-gray-400 mt-3">{{ data.acquisition.untracked_signups }} {{ t.acqUntracked }}</p>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.funnelTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.funnelHint }}</p>
-          <div v-for="st in funnel" :key="st.label" class="flex items-center gap-3 mb-2">
-            <span class="w-40 text-xs text-gray-600">{{ st.label }}</span>
-            <div class="flex-1 h-3 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full bg-indigo-500" :style="{ width: share(st.n, funnel[0].n) + '%' }" /></div>
-            <span class="w-12 text-right text-sm tabular-nums text-gray-900">{{ st.n }}</span>
-          </div>
-          <p v-if="Object.keys(data.signup_funnel.failed_fields).length" class="text-xs text-gray-500 mt-3">{{ t.failedOn }}: <span v-for="(n, f) in data.signup_funnel.failed_fields" :key="f" class="mr-2">{{ f }} ({{ n }})</span></p>
-          <p class="text-xs text-gray-400 mt-1">{{ t.googleClicks }}: {{ data.signup_funnel.google }}</p>
-        </div>
-      </section>
-
-      <!-- ENGAGEMENT · CHECKOUT · FEATURES · INACTIVITY -->
-      <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.engTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.engHint }}</p>
-          <p class="text-2xl font-extrabold text-gray-900 tabular-nums">{{ data.engagement.active_7d }} <span class="text-sm font-medium text-gray-500">{{ t.in7 }}</span></p>
-          <p class="text-sm text-gray-600">{{ data.engagement.active_30d }} {{ t.in30 }} · {{ data.engagement.median_sessions_30d ?? '—' }} {{ t.sessionsEach }}</p>
-          <div class="mt-3 space-y-1">
-            <div v-for="(n, sec) in data.engagement.sections" :key="sec" class="flex justify-between text-xs"><span class="font-mono text-gray-600 truncate">/{{ sec }}</span><span class="tabular-nums text-gray-900">{{ n }}</span></div>
-          </div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.payTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.payHint }}</p>
-          <div v-for="k in payRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="font-semibold tabular-nums">{{ k.value }}</span></div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.featTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.featHint }}</p>
-          <div v-for="k in featRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.inaTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.inaHint }}</p>
-          <div v-for="k in inaRows" :key="k.label" class="flex justify-between text-sm py-1"><span :class="k.cls">{{ k.label }}</span><span class="font-semibold tabular-nums">{{ k.value }}</span></div>
-        </div>
-      </section>
-
-      <!-- ERRORS + LOAD TIMES -->
-      <section class="bg-white rounded-2xl shadow-sm border border-border p-5">
-        <div class="flex items-start justify-between gap-4 flex-wrap mb-3">
-          <div>
-            <h3 class="text-base font-bold text-gray-900">{{ t.errTitle }}</h3>
-            <p class="text-xs text-gray-400 mt-0.5">{{ t.errHint }}</p>
-          </div>
-          <div class="flex gap-4 text-right">
-            <div v-for="(p, dev) in data.errors.perf" :key="dev">
-              <p class="text-[11px] text-gray-400">{{ t[dev] || dev }} · {{ t.loadMed }}</p>
-              <p class="text-base font-bold tabular-nums">{{ p.median_load_ms != null ? (p.median_load_ms / 1000).toFixed(1) + ' s' : '—' }}</p>
-            </div>
-          </div>
-        </div>
-        <p class="text-sm text-gray-700 mb-2"><b>{{ data.errors.errors }}</b> {{ t.errCount }} · <b>{{ data.errors.people_with_errors }}</b> {{ t.errPeople }}</p>
-        <div v-for="e in data.errors.top" :key="e.message" class="flex justify-between gap-4 text-xs py-1.5 border-t border-gray-100">
-          <span class="font-mono text-gray-700 truncate">{{ e.message }} <span class="text-gray-400">— {{ e.path }}</span></span><span class="tabular-nums shrink-0">{{ e.count }} · {{ e.people }} {{ t.people }}</span>
-        </div>
-      </section>
-
       <!-- 1. AI SEARCH → PAID BOX -->
       <section>
         <TrajectoryChart
@@ -328,48 +248,6 @@ const t = createTranslations({
   desktop: { es: "Computadora", en: "Desktop" },
   tablet: { es: "Tablet", en: "Tablet" },
   direct: { es: "Directo (sin fuente)", en: "Direct (no source)" },
-  acqTitle: { es: "Adquisición: de dónde llegan los clientes que pagan", en: "Acquisition: where paying customers come from" },
-  acqHint: { es: "Cuentas nuevas (90 días) por la primera visita de su navegador, y cuántas ya pagaron una caja.", en: "New accounts (90 days) by their browser's first visit, and how many have paid a box." },
-  paidBoxCol: { es: "Pagaron caja", en: "Paid a box" },
-  acqUntracked: { es: "cuentas sin fuente (antes del registro de visitas o desde otro navegador)", en: "accounts without a source (before visit tracking, or from another browser)" },
-  funnelTitle: { es: "Registro (30 días)", en: "Sign-up (30 days)" },
-  funnelHint: { es: "Personas en cada paso.", en: "People at each step." },
-  fVisitors: { es: "Visitantes", en: "Visitors" },
-  fRegister: { es: "Vieron el registro", en: "Saw sign-up" },
-  fStarted: { es: "Empezaron", en: "Started" },
-  fSubmitted: { es: "Enviaron", en: "Submitted" },
-  fAccounts: { es: "Cuentas creadas", en: "Accounts created" },
-  fPaid: { es: "Pagaron caja", en: "Paid a box" },
-  failedOn: { es: "Fallaron en", en: "Failed on" },
-  googleClicks: { es: "Botón de Google", en: "Google button" },
-  engTitle: { es: "Uso de la cuenta", en: "Account use" },
-  engHint: { es: "Clientes con sesión en /app.", en: "Signed-in customers on /app." },
-  in7: { es: "en 7 días", en: "in 7 days" },
-  in30: { es: "en 30 días", en: "in 30 days" },
-  sessionsEach: { es: "visitas c/u (mediana)", en: "visits each (median)" },
-  payTitle: { es: "Pagos (30 días)", en: "Payments (30 days)" },
-  payHint: { es: "Quién abrió un link de pago contra lo que se pagó.", en: "Who opened a payment link against what was paid." },
-  payClickers: { es: "Abrieron un link de pago", en: "Opened a payment link" },
-  boxesPaid: { es: "Cajas pagadas", en: "Boxes paid" },
-  purchasesPaid: { es: "Compras pagadas", en: "Purchases paid" },
-  invoicesOpen: { es: "Facturas abiertas hoy", en: "Invoices open now" },
-  featTitle: { es: "Funciones (30 días)", en: "Features (30 days)" },
-  featHint: { es: "Personas · usos.", en: "People · uses." },
-  fEstimator: { es: "Estimador de caja", en: "Box estimator" },
-  fWhatsapp: { es: "WhatsApp", en: "WhatsApp" },
-  fAi: { es: "Búsqueda con IA", en: "AI search" },
-  fQuotes: { es: "Cotizaciones", en: "Quote requests" },
-  inaTitle: { es: "Clientes que han pagado", en: "Customers who have paid" },
-  inaHint: { es: "Por su última caja y su última visita.", en: "By their last box and last visit." },
-  iBuying: { es: "Comprando (caja en 60 días)", en: "Buying (box in 60 days)" },
-  iVisiting: { es: "Visitan, no compran", en: "Visit, don't buy" },
-  iGone: { es: "Inactivos", en: "Gone" },
-  iBack: { es: "Regresaron (30 días)", en: "Came back (30 days)" },
-  errTitle: { es: "Errores y velocidad (14 días)", en: "Errors and speed (14 days)" },
-  errHint: { es: "Errores en las páginas de los clientes y tiempo de carga de la primera página.", en: "Errors on customers' pages and first-page load time." },
-  errCount: { es: "errores", en: "errors" },
-  errPeople: { es: "personas afectadas", en: "people affected" },
-  loadMed: { es: "carga (mediana)", en: "load (median)" },
 });
 
 const data = ref(null);
@@ -406,34 +284,6 @@ const visGroups = computed(() => [
   { title: t.value.visBrowser, rows: vis.value?.browsers ?? {} },
   { title: t.value.visCountry, rows: vis.value?.countries ?? {} },
 ]);
-
-// acquisition, funnel, engagement, payments, features, inactivity
-const funnel = computed(() => {
-  const f = data.value?.signup_funnel ?? {};
-  return [
-    { label: t.value.fVisitors, n: f.visitors ?? 0 }, { label: t.value.fRegister, n: f.saw_register ?? 0 }, { label: t.value.fStarted, n: f.started ?? 0 },
-    { label: t.value.fSubmitted, n: f.submitted ?? 0 }, { label: t.value.fAccounts, n: f.accounts ?? 0 }, { label: t.value.fPaid, n: f.paid_box ?? 0 },
-  ];
-});
-const payRows = computed(() => {
-  const c = data.value?.checkout ?? {};
-  return [
-    { label: t.value.payClickers, value: c.pay_clickers ?? 0 }, { label: t.value.boxesPaid, value: c.boxes_paid ?? 0 },
-    { label: t.value.purchasesPaid, value: c.purchases_paid ?? 0 }, { label: t.value.invoicesOpen, value: c.invoices_open ?? 0 },
-  ];
-});
-const featRows = computed(() => {
-  const f = data.value?.features ?? {};
-  return [["fEstimator", "estimator"], ["fWhatsapp", "whatsapp"], ["fAi", "ai_search"], ["fQuotes", "quote_requests"]]
-    .map(([l, k]) => ({ label: t.value[l], people: f[k]?.people ?? 0, uses: f[k]?.uses ?? 0 }));
-});
-const inaRows = computed(() => {
-  const i = data.value?.inactivity ?? {};
-  return [
-    { label: t.value.iBuying, value: i.buying ?? 0, cls: "text-emerald-700" }, { label: t.value.iVisiting, value: i.visiting ?? 0, cls: "text-amber-700" },
-    { label: t.value.iGone, value: i.gone ?? 0, cls: "text-gray-500" }, { label: t.value.iBack, value: i.reactivated_30d ?? 0, cls: "text-indigo-700" },
-  ];
-});
 
 // 1. AI search → paid box
 const aiRows = computed(() => data.value?.ai_search ?? []);

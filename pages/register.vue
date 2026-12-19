@@ -393,7 +393,6 @@
 
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { trackEvent } from '~/utils/track'
 
 // Define page meta
 definePageMeta({
@@ -714,7 +713,6 @@ const goToNextStep = async () => {
   }
   
   if (currentStep.value < totalSteps.value) {
-    if (currentStep.value === 1) trackEvent('signup_started') // Telemetry: the sign-up funnel
     currentStep.value++
     clearErrors()
     
@@ -775,7 +773,6 @@ const handleRegister = async () => {
     }
 
     console.log('[Register] Sending registration payload:', payload)
-    trackEvent('signup_submitted')
 
     await $customFetch('/auth/register', {
       method: 'POST',
@@ -794,8 +791,6 @@ const handleRegister = async () => {
     }
   } catch (error) {
     console.error('Registration error:', error)
-    // which fields the API refused (never their values), or no answer at all
-    trackEvent('signup_failed', { fields: error?.data?.errors ? Object.keys(error.data.errors) : [error?.data ? 'other' : 'network'] })
     
     if (error.data) {
       if (error.data.errors) {
@@ -813,7 +808,6 @@ const handleRegister = async () => {
 }
 
 const handleGoogleSignUp = () => { 
-  trackEvent('signup_google')
   const state = btoa(JSON.stringify({
     tracking: form.value.registration_source || null,
     redirect: redirectTo || null,

@@ -1,62 +1,43 @@
-// Page views and the moments any page can have (utils/track.ts): a WhatsApp or payment link opened, an error in the page, how long
-// the first page took to load. Staff pages (/app/admin, /app/employee) are not counted, nor a browser that asks not to be tracked.
-import { setTrackUser, trackEvent, trackIds, trackingOff, trackSend } from '~/utils/track'
-
+// Page views for the admin's Telemetry → Visitors (server/api/track.post.ts → the API's site_visits). A random visitor id kept in
+// this browser (localStorage) and a session that ends after 30 minutes without a page; no cookie, nothing about the person. Staff
+// pages (/app/admin, /app/employee) are not counted, nor a browser that asks not to be tracked.
 const SKIP = /^\/app\/(admin|employee)(\/|$)/
 
+const id = () => (crypto?.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`)
+
 export default defineNuxtPlugin(() => {
-  if (trackingOff()) return
+  if (navigator.doNotTrack === '1') return
   const router = useRouter()
   const user = useUser()
-  setTrackUser(() => user.value?.id)
   let first = true
-  let last: string | null = null
-  const staffPage = () => SKIP.test(location.pathname)
 
-  const view = (path: string) => {
-    if (path === last || SKIP.test(path)) return
-    last = path
+  const send = (path: string) => {
+    if (SKIP.test(path)) return
     try {
-      const { visitor, session, landing } = trackIds(true)
+      let visitor = localStorage.getItem('bx-visitor')
+      if (!visitor) { visitor = id(); localStorage.setItem('bx-visitor', visitor) }
+      const now = Date.now()
+      const last = Number(sessionStorage.getItem('bx-seen') || 0)
+      let session = sessionStorage.getItem('bx-session')
+      const landing = !session || now - last > 30 * 60 * 1000
+      if (landing) { session = id(); sessionStorage.setItem('bx-session', session) }
+      sessionStorage.setItem('bx-seen', String(now))
       const q = new URLSearchParams(location.search)
-      trackSend({
-        type: 'view', visitor_id: visitor, session_id: session, is_landing: landing, path,
+      const click = ['fbclid', 'gclid', 'ttclid'].find((k) => q.has(k))
+      const body = {
+        visitor_id: visitor, session_id: session, is_landing: landing, path,
         referrer: first ? document.referrer : location.origin,
         utm_source: q.get('utm_source') || undefined, utm_medium: q.get('utm_medium') || undefined, utm_campaign: q.get('utm_campaign') || undefined,
-        click: ['fbclid', 'gclid', 'ttclid'].find((k) => q.has(k)), user_id: user.value?.id || undefined,
-      })
+        click, user_id: user.value?.id || undefined,
+      }
       first = false
+      fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {})
     } catch {}
   }
+
   // the first page once (whichever comes first: the router settling, or its first navigation), then every new page
+  let last: string | null = null
+  const view = (path: string) => { if (path !== last) { last = path; send(path) } }
   router.isReady().then(() => view(router.currentRoute.value.path))
   router.afterEach((to) => view(to.path))
-
-  // links opened: WhatsApp, and payment (Stripe invoices / checkout)
-  document.addEventListener('click', (e) => {
-    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-    if (!a || staffPage()) return
-    const host = (() => { try { return new URL(a.href).hostname } catch { return '' } })()
-    if (/(^|\.)wa\.me$|whatsapp\.com$/.test(host)) trackEvent('whatsapp_clicked')
-    else if (/^(invoice|checkout|buy|pay)\.stripe\.com$/.test(host)) trackEvent('pay_clicked', { host })
-  }, { capture: true })
-
-  // errors in the page: at most 5 per page load, the same message once
-  const seen = new Set<string>()
-  const report = (message: string, source?: string) => {
-    if (staffPage() || seen.size >= 5 || !message || seen.has(message) || /extension:\/\/|ResizeObserver loop/.test(`${message} ${source || ''}`)) return
-    seen.add(message)
-    trackEvent('js_error', { message: message.slice(0, 300), source: (source || '').slice(0, 200) })
-  }
-  window.addEventListener('error', (e) => report(e.message, e.filename ? `${e.filename}:${e.lineno}` : undefined))
-  window.addEventListener('unhandledrejection', (e: any) => report(String(e.reason?.message || e.reason || 'unhandled rejection'), e.reason?.stack?.split('\n')[1]?.trim()))
-
-  // how long the first page took (once per load)
-  const perf = () => setTimeout(() => {
-    try {
-      const n = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-      if (n && !staffPage()) trackEvent('page_perf', { load_ms: Math.round(n.loadEventEnd || n.duration), ttfb_ms: Math.round(n.responseStart) })
-    } catch {}
-  }, 0)
-  if (document.readyState === 'complete') perf(); else window.addEventListener('load', perf, { once: true })
 })
