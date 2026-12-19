@@ -1,11 +1,12 @@
 <template>
-  <div class="bg-white rounded-2xl shadow-sm border border-border p-5 sm:p-6 animate-fadeIn">
-    <div class="flex items-start justify-between gap-3 mb-1">
-      <div>
+  <div class="bg-white rounded-2xl shadow-sm border border-border p-4 sm:p-6 animate-fadeIn">
+    <!-- on a phone the title takes the full width and the figures go below it, left-aligned and wrapping (iPhone, 2026-12-19) -->
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-1">
+      <div class="min-w-0">
         <h3 class="text-base font-bold text-gray-900">{{ title }}</h3>
         <p v-if="subtitle" class="text-xs text-gray-400 mt-0.5">{{ subtitle }}</p>
       </div>
-      <slot name="action" />
+      <div v-if="$slots.action" class="max-sm:[&_.text-right]:text-left max-sm:[&>div]:flex-wrap max-sm:[&>div]:gap-x-6 max-sm:[&>div]:gap-y-3"><slot name="action" /></div>
     </div>
 
     <ClientOnly>
@@ -106,6 +107,11 @@ const chartOptions = computed(() => ({
           formatter: (v) => (isCurrency.value ? compactCurrency(v) : compactNumber(v)),
         },
       },
+  // phones: fewer month labels, slanted, and the legend under the chart
+  responsive: [{ breakpoint: 640, options: {
+    xaxis: { tickAmount: Math.min(props.categories.length, 6), labels: { rotate: -45, rotateAlways: true, hideOverlappingLabels: true, style: { fontSize: '10px' } } },
+    legend: { position: 'bottom', horizontalAlign: 'left', fontSize: '11px' },
+  } }],
   legend: {
     position: 'top',
     horizontalAlign: 'right',

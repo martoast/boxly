@@ -1,5 +1,5 @@
 <template>
-  <div class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+  <div class="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto">
     <div class="mb-6">
       <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900">{{ t.title }}</h1>
       <p class="text-sm text-gray-500 mt-1">{{ t.subtitle }}</p>
@@ -17,7 +17,7 @@
             <h2 class="text-lg font-bold text-gray-900">{{ t.visTitle }}</h2>
             <p class="text-xs text-gray-400 mt-0.5">{{ t.visHint }} {{ visSince }}</p>
           </div>
-          <div class="flex gap-3">
+          <div class="flex flex-wrap gap-3">
             <div v-for="k in visTiles" :key="k.label" class="bg-white rounded-2xl border border-border px-4 py-3 text-right">
               <p class="text-[11px] font-medium text-gray-400">{{ k.label }}</p>
               <p class="text-xl font-extrabold tabular-nums text-gray-900">{{ k.value }}</p>
