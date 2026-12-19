@@ -139,6 +139,7 @@
  * behind "elegir de la lista" for people who would rather not type. The box is drawn to each size's real proportions at one scale.
  */
 import { ESTIMATE_ITEMS, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor } from '~/utils/boxEstimate'
+import { trackEvent } from '~/utils/track'
 
 defineProps({ ctaLink: { type: String, default: '/register' } })
 
@@ -202,6 +203,7 @@ async function ask(said) {
     const r = await $fetch('/api/box-estimate', { method: 'POST', body: { text: words } })
     if (!r?.items?.length) throw new Error('empty')
     merge(r.items)
+    trackEvent('estimate_made', { items: r.items.length }) // Telemetry: feature use
     text.value = ''
     // on a phone the box is below the text box: bring it into view
     if (boxEl.value && window.innerWidth < 1024) nextTick(() => boxEl.value.scrollIntoView({ behavior: 'smooth', block: 'start' }))
