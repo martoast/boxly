@@ -303,6 +303,7 @@ const translations = {
   knowledgeBase: { es: 'Base de conocimiento', en: 'Knowledge Base' },
   starterPrompts: { es: 'Tarjetas de sugerencia', en: 'Starter Prompts' },
   classicDashboard: { es: 'Panel clásico', en: 'Classic Dashboard' },
+  telemetry: { es: 'Telemetría', en: 'Telemetry' },
   orders: { es: 'Órdenes', en: 'Orders' },
   operationsBoard: { es: 'Tablero de Operaciones', en: 'Operations Board' },
   boxes: { es: 'Cajas', en: 'Boxes' },
@@ -332,6 +333,7 @@ const t = createTranslations(translations);
 const navItems = computed(() => [
   { route: '/app/admin/dashboard', icon: SparklesIcon, label: t.value.dashboard },
   { route: '/app/admin/dashboard/classic', icon: Squares2X2Icon, label: t.value.classicDashboard },
+  { route: '/app/admin/telemetry', icon: ChartBarIcon, label: t.value.telemetry },
   { route: '/app/admin/wall', icon: GlobeAmericasIcon, label: t.value.liveMap },
   { route: '/app/admin/ai-search', icon: MagnifyingGlassIcon, label: t.value.aiSearch },
   { route: '/app/admin/knowledge', icon: BookOpenIcon, label: t.value.knowledgeBase },

@@ -34,10 +34,11 @@ const props = defineProps({
   dual: { type: Boolean, default: false },
   leftFormat: { type: String, default: 'currency' }, // dual: currency | number
   rightFormat: { type: String, default: 'number' }, // dual: number | percent
+  leftSeries: { type: Number, default: 1 }, // dual: how many series (bars) use the left scale
   // a labelled vertical line at one category (e.g. { x: 'Sep 2026', text: '…' })
   markX: { type: Object, default: null },
 })
-const rightName = computed(() => props.series[1]?.name)
+const rightName = computed(() => props.series[props.leftSeries]?.name)
 
 const compactCurrency = (v) =>
   '$' + new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 1 }).format(v ?? 0)
@@ -50,7 +51,7 @@ const isCurrency = computed(() => props.format === 'currency')
 const percent = (v) => `${Math.round(v ?? 0)}%`
 const leftAxis = (v) => (props.leftFormat === 'currency' ? compactCurrency(v) : compactNumber(v))
 const rightAxis = (v) => (props.rightFormat === 'percent' ? percent(v) : compactNumber(v))
-const dualTip = (v, i) => (i === 0 ? (props.leftFormat === 'currency' ? fullCurrency(v) : compactNumber(v)) : rightAxis(v))
+const dualTip = (v, i) => (i < props.leftSeries ? (props.leftFormat === 'currency' ? fullCurrency(v) : compactNumber(v)) : rightAxis(v))
 
 const chartOptions = computed(() => ({
   chart: {
@@ -64,8 +65,8 @@ const chartOptions = computed(() => ({
   dataLabels: { enabled: false },
   stroke: {
     curve: 'smooth',
-    width: props.dual ? props.series.map((_, i) => (i === 0 ? 0 : i === 1 ? 3 : 2)) : props.type === 'bar' ? 0 : 3,
-    dashArray: props.dual ? props.series.map((_, i) => (i > 1 ? 6 : 0)) : 0,
+    width: props.dual ? props.series.map((_, i) => (i < props.leftSeries ? 0 : i === props.leftSeries ? 3 : 2)) : props.type === 'bar' ? 0 : 3,
+    dashArray: props.dual ? props.series.map((_, i) => (i > props.leftSeries ? 6 : 0)) : 0,
     lineCap: 'round',
   },
   annotations: props.markX
@@ -96,9 +97,9 @@ const chartOptions = computed(() => ({
     labels: { style: { colors: '#94a3b8', fontSize: '11px' }, rotate: -45, rotateAlways: false, hideOverlappingLabels: true },
   },
   yaxis: props.dual
-    ? props.series.map((s, i) => (i === 0
-        ? { seriesName: s.name, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: leftAxis } }
-        : { seriesName: rightName.value, opposite: true, show: i === 1, ...(props.rightFormat === 'percent' ? { min: 0 } : {}), labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: rightAxis } }))
+    ? props.series.map((s, i) => (i < props.leftSeries
+        ? { seriesName: props.series[0].name, show: i === 0, labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: leftAxis } }
+        : { seriesName: rightName.value, opposite: true, show: i === props.leftSeries, ...(props.rightFormat === 'percent' ? { min: 0, max: (m) => Math.min(100, Math.max(10, Math.ceil(m / 10) * 10)) } : {}), labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: rightAxis } }))
     : {
         labels: {
           style: { colors: '#94a3b8', fontSize: '11px' },

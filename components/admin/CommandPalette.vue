@@ -100,6 +100,7 @@ const destinations = [
   { route: '/app/admin/campaigns', es: 'Campañas', en: 'Campaigns', kw: 'campaigns campanas email correo' },
   { route: '/app/admin/wall', es: 'Mapa en Vivo', en: 'Live Map', kw: 'live map mapa wall' },
   { route: '/app/admin/ai-search', es: 'Búsqueda con IA', en: 'AI Search', kw: 'ai search busqueda ia intent' },
+  { route: '/app/admin/telemetry', es: 'Telemetría', en: 'Telemetry', kw: 'telemetry telemetria uso usage metricas metrics funnel embudo' },
   { route: '/app/admin/knowledge', es: 'Base de Conocimiento', en: 'Knowledge Base', kw: 'knowledge base conocimiento faq' },
   { route: '/app/admin/starter-prompts', es: 'Tarjetas de Sugerencia', en: 'Starter Prompts', kw: 'starter prompts sugerencias' },
 ]
