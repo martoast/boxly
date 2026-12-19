@@ -10,56 +10,6 @@
     </div>
 
     <div v-else class="space-y-8">
-      <!-- 0. VISITORS (our own page views, since 2026-12-19) -->
-      <section v-if="vis" class="space-y-6">
-        <div class="flex items-end justify-between gap-3 flex-wrap">
-          <div>
-            <h2 class="text-lg font-bold text-gray-900">{{ t.visTitle }}</h2>
-            <p class="text-xs text-gray-400 mt-0.5">{{ t.visHint }} {{ visSince }}</p>
-          </div>
-          <div class="flex gap-3">
-            <div v-for="k in visTiles" :key="k.label" class="bg-white rounded-2xl border border-border px-4 py-3 text-right">
-              <p class="text-[11px] font-medium text-gray-400">{{ k.label }}</p>
-              <p class="text-xl font-extrabold tabular-nums text-gray-900">{{ k.value }}</p>
-            </div>
-          </div>
-        </div>
-        <TrajectoryChart :title="t.visDaily" type="area" format="number" :categories="visDays" :series="visSeries" :colors="['#6366f1', '#cbd5e1']" :height="280" />
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="bg-white rounded-2xl shadow-sm border border-border p-5 lg:col-span-2">
-            <h3 class="text-base font-bold text-gray-900 mb-3">{{ t.visSources }}</h3>
-            <table class="w-full text-sm">
-              <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.visitorsCol }}</th><th class="font-medium pb-2 text-right">%</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th></tr></thead>
-              <tbody>
-                <tr v-for="r in vis.sources" :key="r.source" class="border-t border-gray-100">
-                  <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
-                  <td class="py-2 text-right tabular-nums">{{ r.visitors }}</td>
-                  <td class="py-2 text-right tabular-nums text-gray-500">{{ share(r.visitors, vis.visitors) }}%</td>
-                  <td class="py-2 text-right tabular-nums">{{ r.signups }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="bg-white rounded-2xl shadow-sm border border-border p-5 space-y-5">
-            <div v-for="g in visGroups" :key="g.title">
-              <h3 class="text-sm font-bold text-gray-900 mb-2">{{ g.title }}</h3>
-              <div v-for="(n, k) in g.rows" :key="k" class="flex items-center gap-2 mb-1.5">
-                <span class="w-24 text-xs text-gray-600 truncate">{{ g.name ? g.name(k) : k }}</span>
-                <div class="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full bg-indigo-500" :style="{ width: share(n, vis.visitors) + '%' }" /></div>
-                <span class="w-14 text-right text-xs tabular-nums text-gray-700">{{ share(n, vis.visitors) }}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900 mb-3">{{ t.visLandings }}</h3>
-          <div v-for="l in vis.landings" :key="l.path" class="flex justify-between text-sm py-1.5 border-t border-gray-100 first:border-0">
-            <span class="font-mono text-gray-700 truncate">{{ l.path }}</span><span class="tabular-nums text-gray-900">{{ l.sessions }}</span>
-          </div>
-          <p v-if="!vis.landings.length" class="text-sm text-gray-400">{{ t.visNone }}</p>
-        </div>
-      </section>
-
       <!-- 1. AI SEARCH → PAID BOX -->
       <section>
         <TrajectoryChart
@@ -228,26 +178,6 @@ const t = createTranslations({
   last4w: { es: "Últimas 4 semanas", en: "Last 4 weeks" },
   autoShort: { es: "asignados solos", en: "matched by itself" },
   updated: { es: "Datos de", en: "Data from" },
-  visTitle: { es: "Visitantes del sitio (últimos 30 días)", en: "Site visitors (last 30 days)" },
-  visHint: { es: "Nuestras propias visitas a boxly.mx — sin cookies ni datos personales; el equipo no cuenta. Registrando desde", en: "Our own boxly.mx page views — no cookies or personal data; staff not counted. Recording since" },
-  visVisitors: { es: "Visitantes", en: "Visitors" },
-  visViews: { es: "Páginas vistas", en: "Page views" },
-  visSessions: { es: "Visitas", en: "Sessions" },
-  visDaily: { es: "Visitantes y páginas vistas por día", en: "Visitors and page views per day" },
-  visSources: { es: "De dónde vienen", en: "Where they come from" },
-  source: { es: "Fuente", en: "Source" },
-  visitorsCol: { es: "Visitantes", en: "Visitors" },
-  signupsCol: { es: "Se registraron", en: "Signed up" },
-  visDevice: { es: "Dispositivo", en: "Device" },
-  visOs: { es: "Sistema", en: "OS" },
-  visBrowser: { es: "Navegador", en: "Browser" },
-  visCountry: { es: "País", en: "Country" },
-  visLandings: { es: "Página de llegada", en: "Landing page" },
-  visNone: { es: "Aún sin datos.", en: "No data yet." },
-  mobile: { es: "Celular", en: "Mobile" },
-  desktop: { es: "Computadora", en: "Desktop" },
-  tablet: { es: "Tablet", en: "Tablet" },
-  direct: { es: "Directo (sin fuente)", en: "Direct (no source)" },
 });
 
 const data = ref(null);
@@ -261,29 +191,6 @@ const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
 const money = (v) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(v ?? 0);
 const monthLabel = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString("es-MX", { month: "short", year: "numeric" });
 const updated = computed(() => (data.value?.generated_at ? new Date(data.value.generated_at).toLocaleString("es-MX") : ""));
-
-// 0. visitors
-const vis = computed(() => data.value?.visitors ?? null);
-const share = (n, d) => (d ? Math.round((n / d) * 100) : 0);
-const visSince = computed(() => (vis.value?.since ? new Date(vis.value.since).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "—"));
-const visTiles = computed(() => [
-  { label: t.value.visVisitors, value: vis.value?.visitors ?? 0 },
-  { label: t.value.visSessions, value: vis.value?.sessions ?? 0 },
-  { label: t.value.visViews, value: vis.value?.views ?? 0 },
-]);
-const visDays = computed(() => (vis.value?.daily ?? []).map((d) => new Date(`${d.day}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" })));
-const visSeries = computed(() => [
-  { name: t.value.visVisitors, data: (vis.value?.daily ?? []).map((d) => d.visitors) },
-  { name: t.value.visViews, data: (vis.value?.daily ?? []).map((d) => d.views) },
-]);
-const SOURCE_NAMES = { google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", whatsapp: "WhatsApp", email: "Email", youtube: "YouTube", chatgpt: "ChatGPT", bing: "Bing" };
-const sourceName = (s) => (s === "direct" ? t.value.direct : SOURCE_NAMES[s] || s);
-const visGroups = computed(() => [
-  { title: t.value.visDevice, rows: vis.value?.devices ?? {}, name: (k) => t.value[k] || k },
-  { title: t.value.visOs, rows: vis.value?.os ?? {} },
-  { title: t.value.visBrowser, rows: vis.value?.browsers ?? {} },
-  { title: t.value.visCountry, rows: vis.value?.countries ?? {} },
-]);
 
 // 1. AI search → paid box
 const aiRows = computed(() => data.value?.ai_search ?? []);
