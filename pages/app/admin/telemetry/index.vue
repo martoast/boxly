@@ -149,6 +149,30 @@
         </div>
       </section>
 
+      <!-- THE BOX ESTIMATOR: what people ask it and what it answers -->
+      <section v-if="data.estimator" class="bg-white rounded-2xl shadow-sm border border-border p-5">
+        <h3 class="text-base font-bold text-gray-900">{{ t.estTitle }}</h3>
+        <p class="text-xs text-gray-400 mt-0.5 mb-4">{{ t.estHint }}</p>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+          <div v-for="k in estTiles" :key="k.label" class="rounded-xl bg-gray-50 px-3 py-2">
+            <p class="text-[11px] text-gray-400">{{ k.label }}</p>
+            <p class="text-lg font-bold tabular-nums" :class="k.cls">{{ k.value }}</p>
+          </div>
+        </div>
+        <p v-if="Object.keys(data.estimator.boxes).length" class="text-xs text-gray-500 mb-3">{{ t.estBoxes }}: <span v-for="(n, b) in data.estimator.boxes" :key="b" class="mr-3"><b>{{ b }}</b> {{ n }}</span></p>
+        <div class="divide-y divide-gray-100">
+          <div v-for="(r, i) in data.estimator.recent" :key="i" class="py-2.5 text-sm">
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-gray-900 break-words min-w-0">“{{ r.text || '—' }}”</p>
+              <span class="shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold" :class="r.error ? 'bg-rose-50 text-rose-700' : 'bg-indigo-50 text-indigo-700'">{{ r.error ? t.estFailed : (r.boxes > 1 ? r.boxes + '× ' : '') + (r.box || '?') }}</span>
+            </div>
+            <p v-if="r.items && r.items.length" class="text-xs text-gray-500 mt-0.5">→ {{ r.items.join(' · ') }}<span v-if="r.pct != null"> · {{ r.pct }}% · {{ r.kg }} kg</span></p>
+            <p class="text-[11px] text-gray-400 mt-0.5">{{ new Date(r.at).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }} · {{ r.path }} · {{ t[r.device] || r.device }}<span v-if="r.source === 'rules'"> · {{ t.estNoAi }}</span></p>
+          </div>
+          <p v-if="!data.estimator.recent.length" class="text-sm text-gray-400 py-2">{{ t.visNone }}</p>
+        </div>
+      </section>
+
       <!-- ERRORS + LOAD TIMES -->
       <section class="bg-white rounded-2xl shadow-sm border border-border p-5">
         <div class="flex items-start justify-between gap-4 flex-wrap mb-3">
@@ -357,6 +381,16 @@ const t = createTranslations({
   desktop: { es: "Computadora", en: "Desktop" },
   tablet: { es: "Tablet", en: "Tablet" },
   direct: { es: "Directo (sin fuente)", en: "Direct (no source)" },
+  estTitle: { es: "Estimador de caja (30 días)", en: "Box estimator (30 days)" },
+  estHint: { es: "Lo que la gente escribe, lo que el estimador entendió y la caja que recomendó — para revisar que acierte.", en: "What people write, what the estimator understood and the box it recommended — to check it gets it right." },
+  estUses: { es: "Usos", en: "Uses" },
+  estPeople: { es: "Personas", en: "People" },
+  estFailedN: { es: "Sin respuesta", en: "No answer" },
+  estSigned: { es: "Se registraron después", en: "Signed up after" },
+  estPaid: { es: "Pagaron caja después", en: "Paid a box after" },
+  estBoxes: { es: "Cajas recomendadas", en: "Boxes recommended" },
+  estFailed: { es: "Sin respuesta", en: "No answer" },
+  estNoAi: { es: "sin IA (lector simple)", en: "no AI (simple reader)" },
   metaTitle: { es: "Anuncios de Meta (90 días)", en: "Meta ads (90 days)" },
   metaHint: { es: "Anuncios de mensaje (WhatsApp / Messenger), vía Suite. Gasto y conversaciones de Meta; quién escribió desde cada anuncio se cruza con las cuentas de Boxly por teléfono o correo. Quién escribió se registra desde", en: "Click-to-message ads (WhatsApp / Messenger), via Suite. Spend and conversations from Meta; who wrote from each ad is matched to Boxly accounts by phone or email. Who wrote is recorded since" },
   metaAd: { es: "Anuncio", en: "Ad" },
@@ -446,6 +480,15 @@ const visGroups = computed(() => [
 ]);
 
 const metaSince = computed(() => (data.value?.meta_ads?.referrals_since ? new Date(data.value.meta_ads.referrals_since).toLocaleDateString("es-MX", { day: "numeric", month: "long" }) : "—"));
+
+const estTiles = computed(() => {
+  const e = data.value?.estimator ?? {};
+  return [
+    { label: t.value.estUses, value: e.uses ?? 0 }, { label: t.value.estPeople, value: e.people ?? 0 },
+    { label: t.value.estFailedN, value: e.failed ?? 0, cls: e.failed ? "text-rose-600" : "" },
+    { label: t.value.estSigned, value: e.signed_up_after ?? 0 }, { label: t.value.estPaid, value: e.paid_box_after ?? 0, cls: "text-emerald-600" },
+  ];
+});
 
 // acquisition, funnel, engagement, payments, features, inactivity
 const funnel = computed(() => {

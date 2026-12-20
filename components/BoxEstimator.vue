@@ -201,13 +201,20 @@ async function ask(said) {
   error.value = ''
   try {
     const r = await $fetch('/api/box-estimate', { method: 'POST', body: { text: words } })
-    if (!r?.items?.length) throw new Error('empty')
+    if (!r?.items?.length) { trackEvent('estimate_made', { text: words.slice(0, 300), error: 'nothing_understood', source: r?.source }); throw new Error('empty') }
     merge(r.items)
-    trackEvent('estimate_made', { items: r.items.length }) // Telemetry: feature use
+    // Telemetry (Alex 2026-12-19: "track what it responds, to see if it is doing its job right"): what was written, what the
+    // estimator understood, and the box it recommends for the whole list now
+    const rec = estimateLines(lines.value, null)
+    trackEvent('estimate_made', {
+      text: words.slice(0, 300), items: r.items.slice(0, 10).map((i) => `${i.quantity}× ${i.name}`), box: rec.box?.key,
+      boxes: rec.boxes, pct: Math.min(999, Math.round(rec.pct || 0)), kg: Math.round((rec.kg || 0) * 10) / 10, source: r.source,
+    })
     text.value = ''
     // on a phone the box is below the text box: bring it into view
     if (boxEl.value && window.innerWidth < 1024) nextTick(() => boxEl.value.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  } catch {
+  } catch (e) {
+    if (e?.message !== 'empty') trackEvent('estimate_made', { text: words.slice(0, 300), error: 'failed' })
     error.value = t.value.error
   } finally {
     busy.value = false
