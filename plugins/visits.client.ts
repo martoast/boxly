@@ -23,6 +23,7 @@ export default defineNuxtPlugin(() => {
         type: 'view', visitor_id: visitor, session_id: session, is_landing: landing, path,
         referrer: first ? document.referrer : location.origin,
         utm_source: q.get('utm_source') || undefined, utm_medium: q.get('utm_medium') || undefined, utm_campaign: q.get('utm_campaign') || undefined,
+        utm_content: q.get('utm_content') || undefined, utm_term: q.get('utm_term') || undefined, sc: q.get('sc') || undefined, // sc: Suite's lead bot links
         click: ['fbclid', 'gclid', 'ttclid'].find((k) => q.has(k)), user_id: user.value?.id || undefined,
       })
       first = false

@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
       visitor_id: pick('visitor_id', 40), session_id: pick('session_id', 40), is_landing: !!body.is_landing,
       path: pick('path', 1000), referrer: pick('referrer', 1000),
       utm_source: pick('utm_source', 200), utm_medium: pick('utm_medium', 200), utm_campaign: pick('utm_campaign', 200),
+      utm_content: pick('utm_content', 200), utm_term: pick('utm_term', 200), sc: pick('sc', 40),
       click: ['fbclid', 'gclid', 'ttclid'].includes(body.click) ? body.click : undefined,
       user_id: Number.isInteger(body.user_id) ? body.user_id : undefined,
       ua,

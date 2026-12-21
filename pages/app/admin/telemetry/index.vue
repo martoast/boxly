@@ -470,7 +470,7 @@ const visSeries = computed(() => [
   { name: t.value.visVisitors, data: (vis.value?.daily ?? []).map((d) => d.visitors) },
   { name: t.value.visViews, data: (vis.value?.daily ?? []).map((d) => d.views) },
 ]);
-const SOURCE_NAMES = { google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", whatsapp: "WhatsApp", email: "Email", youtube: "YouTube", chatgpt: "ChatGPT", bing: "Bing" };
+const SOURCE_NAMES = { google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", whatsapp: "WhatsApp", messenger: "Messenger", whatsapp_bot: "WhatsApp (bot de Suite)", messenger_bot: "Messenger (bot de Suite)", email: "Email", youtube: "YouTube", chatgpt: "ChatGPT", bing: "Bing" };
 const sourceName = (s) => (s === "direct" ? t.value.direct : SOURCE_NAMES[s] || s);
 const visGroups = computed(() => [
   { title: t.value.visDevice, rows: vis.value?.devices ?? {}, name: (k) => t.value[k] || k },
