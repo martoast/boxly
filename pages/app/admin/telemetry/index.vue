@@ -141,6 +141,10 @@
           <h3 class="text-base font-bold text-gray-900">{{ t.featTitle }}</h3>
           <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.featHint }}</p>
           <div v-for="k in featRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
+          <template v-if="homeRows.length">
+            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.homeTitle }}</p>
+            <div v-for="k in homeRows" :key="k.label" class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
+          </template>
         </div>
         <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
           <h3 class="text-base font-bold text-gray-900">{{ t.inaTitle }}</h3>
@@ -431,6 +435,7 @@ const t = createTranslations({
   fWhatsapp: { es: "WhatsApp", en: "WhatsApp" },
   fAi: { es: "Búsqueda con IA", en: "AI search" },
   fQuotes: { es: "Cotizaciones", en: "Quote requests" },
+  homeTitle: { es: "Inicio (clics en cada opción)", en: "Home (clicks per option)" },
   inaTitle: { es: "Clientes que han pagado", en: "Customers who have paid" },
   inaHint: { es: "Por su última caja y su última visita.", en: "By their last box and last visit." },
   iBuying: { es: "Comprando (caja en 60 días)", en: "Buying (box in 60 days)" },
@@ -510,6 +515,9 @@ const featRows = computed(() => {
   return [["fEstimator", "estimator"], ["fWhatsapp", "whatsapp"], ["fAi", "ai_search"], ["fQuotes", "quote_requests"]]
     .map(([l, k]) => ({ label: t.value[l], people: f[k]?.people ?? 0, uses: f[k]?.uses ?? 0 }));
 });
+// the signed-in home's doors (home_click)
+const HOME_DOORS = { create: "Crear envío", ai_search: "Buscar con IA", personal_shopping: "Compras personales", orders: "Mis envíos", order: "Un envío de la lista", orders_all: "Ver todos los envíos", address_copy: "Copiar dirección", casillero: "Entrega en San Diego", pricing: "Precios" };
+const homeRows = computed(() => Object.entries(data.value?.features?.home ?? {}).map(([k, v]) => ({ label: HOME_DOORS[k] || k, people: v.people, uses: v.uses })));
 const inaRows = computed(() => {
   const i = data.value?.inactivity ?? {};
   return [
