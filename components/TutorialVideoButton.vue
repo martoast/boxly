@@ -139,8 +139,9 @@
 <script setup>
 import { ref } from 'vue'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
+import { trackEvent } from '~/utils/track'
 
-defineProps({
+const props = defineProps({
   // Loom video ID — e.g. "d0b29f8d1eb44727a1fb9799aaf04e61".
   loomId: { type: String, required: true },
   // 'pill' (default), 'link' or 'play'.
@@ -162,8 +163,15 @@ const t = createTranslations({
 
 const showModal = ref(false)
 
-const open = () => { showModal.value = true }
-const close = () => { showModal.value = false }
+// Telemetry (Alex 2026-12-22: "track if they watch the tutorial video"): opened, and on close how long it stayed open — wherever a
+// tutorial button is (home, create shipment, casillero, personal shopping…)
+let openedAt = 0
+const open = () => { showModal.value = true; openedAt = Date.now(); trackEvent('tutorial_opened', { loom: props.loomId }) }
+const close = () => {
+  showModal.value = false
+  if (openedAt) trackEvent('tutorial_closed', { loom: props.loomId, seconds: Math.round((Date.now() - openedAt) / 1000) })
+  openedAt = 0
+}
 // HeadlessUI's @close fires on backdrop tap + Esc — both are accidental on
 // mobile (the small "x" miss tap on backdrop kept hiding the video). Force
 // explicit closes via the X button, footer button, or swipe-down gesture.

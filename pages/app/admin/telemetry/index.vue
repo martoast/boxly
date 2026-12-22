@@ -141,9 +141,20 @@
           <h3 class="text-base font-bold text-gray-900">{{ t.featTitle }}</h3>
           <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.featHint }}</p>
           <div v-for="k in featRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
+          <template v-if="data.features.tutorial && data.features.tutorial.uses">
+            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.tutTitle }}</p>
+            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tutOpened }}</span><span class="tabular-nums"><b>{{ data.features.tutorial.people }}</b> <span class="text-gray-400">· {{ data.features.tutorial.uses }}</span></span></div>
+            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tutMedian }}</span><span class="tabular-nums">{{ data.features.tutorial.median_seconds ?? '—' }} s</span></div>
+            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tut30 }}</span><span class="tabular-nums">{{ data.features.tutorial.watched_30s }} / {{ data.features.tutorial.closed }}</span></div>
+          </template>
           <template v-if="homeRows.length">
             <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.homeTitle }}</p>
             <div v-for="k in homeRows" :key="k.label" class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
+          </template>
+          <template v-if="data.features.from_home && data.features.from_home.home_views">
+            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.fromHome }} ({{ data.features.from_home.home_views }})</p>
+            <div v-for="(n, p) in data.features.from_home.next" :key="p" class="flex justify-between text-xs py-0.5"><span class="font-mono text-gray-600 truncate">→ {{ p }}</span><span class="tabular-nums">{{ n }}</span></div>
+            <div class="flex justify-between text-xs py-0.5"><span class="text-rose-600">{{ t.endedHome }}</span><span class="tabular-nums text-rose-600">{{ data.features.from_home.ended_on_home }}</span></div>
           </template>
         </div>
         <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
@@ -436,6 +447,12 @@ const t = createTranslations({
   fAi: { es: "Búsqueda con IA", en: "AI search" },
   fQuotes: { es: "Cotizaciones", en: "Quote requests" },
   homeTitle: { es: "Inicio (clics en cada opción)", en: "Home (clicks per option)" },
+  tutTitle: { es: "Video tutorial", en: "Tutorial video" },
+  tutOpened: { es: "Lo abrieron", en: "Opened it" },
+  tutMedian: { es: "Tiempo abierto (mediana)", en: "Time open (median)" },
+  tut30: { es: "Lo vieron 30 s o más", en: "Watched 30 s or more" },
+  fromHome: { es: "Desde el inicio fueron a", en: "From the home they went to" },
+  endedHome: { es: "Se quedaron en el inicio (salieron)", en: "Stayed on the home (left)" },
   inaTitle: { es: "Clientes que han pagado", en: "Customers who have paid" },
   inaHint: { es: "Por su última caja y su última visita.", en: "By their last box and last visit." },
   iBuying: { es: "Comprando (caja en 60 días)", en: "Buying (box in 60 days)" },
