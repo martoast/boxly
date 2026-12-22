@@ -2,7 +2,7 @@
 <template>
     <div class="min-h-screen">
 
-        <CustomerNavbar/>
+        <CustomerNavbar :minimal="!!route.meta.minimalNav" />
       <slot />
 
       <Toast />
@@ -10,5 +10,5 @@
   </template>
   
   <script setup>
-
+  const route = useRoute()
   </script>

@@ -32,7 +32,8 @@
               <img src="/logo.svg" class="h-20 w-20 inline-flex items-center justify-center">
             </a>
           </div>
-          <div class="hidden md:ml-6 md:flex md:space-x-8">
+          <!-- the section links; not on the home, which IS those choices (Alex 2026-12-22): logo, language and account only -->
+          <div v-if="!minimal" class="hidden md:ml-6 md:flex md:space-x-8">
             <!-- Dashboard -->
             <button
               @click="handleNavigation('/app/')"
@@ -522,6 +523,8 @@
 </template>
 
 <script setup>
+// minimal: the home page — no section links (its four doors are the navigation)
+defineProps({ minimal: { type: Boolean, default: false } })
 import {
   Disclosure,
   DisclosureButton,

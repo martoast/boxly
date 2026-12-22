@@ -43,7 +43,7 @@
             <p class="text-[14px] font-semibold text-gray-900">#{{ o.order_number }}</p>
             <p class="text-[12px] text-gray-500">{{ o.items_count ?? o.items?.length ?? 0 }} {{ t.packages }}</p>
           </div>
-          <span :class="['rounded-full px-2.5 py-1 text-[11.5px] font-semibold', getStatusColor(o.status)]">{{ getStatusLabel(o.status) }}</span>
+          <span :class="['rounded-full px-2.5 py-1 text-[11.5px] font-semibold', getCustomerStatus(o).badge]">{{ getCustomerStatus(o).label }}</span>
         </NuxtLink>
       </div>
 
@@ -82,12 +82,14 @@ import { trackEvent } from '~/utils/track'
 definePageMeta({
   layout: 'app',
   middleware: ['auth', 'customer', 'complete-profile'],
+  minimalNav: true, // the four doors are the navigation: the top bar keeps only logo, language and account
 })
 useHead({ title: 'Boxly — Tu casillero' })
 
 const user = useUser()
 const { $customFetch } = useNuxtApp()
-const { getStatusColor, getStatusLabel } = useOrderStatus()
+// the customer-facing status, as on Mis envíos (not the warehouse's own steps)
+const { getCustomerStatus } = useOrderStatus()
 const { t: createTranslations } = useLanguage()
 const t = createTranslations({
   hello: { es: 'Hola', en: 'Hi' },
