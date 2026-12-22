@@ -516,7 +516,7 @@ const featRows = computed(() => {
     .map(([l, k]) => ({ label: t.value[l], people: f[k]?.people ?? 0, uses: f[k]?.uses ?? 0 }));
 });
 // the signed-in home's doors (home_click)
-const HOME_DOORS = { create: "Crear envío", ai_search: "Buscar con IA", personal_shopping: "Compras personales", orders: "Mis envíos", order: "Un envío de la lista", orders_all: "Ver todos los envíos", address_copy: "Copiar dirección", casillero: "Entrega en San Diego", pricing: "Precios" };
+const HOME_DOORS = { create: "Crear envío", ai_search: "Buscar con IA", personal_shopping: "Personal shopping", orders: "Mis envíos", order: "Un envío de la lista", orders_all: "Ver todos los envíos", address_copy: "Copiar dirección", casillero: "Entrega en San Diego", pricing: "Precios" };
 const homeRows = computed(() => Object.entries(data.value?.features?.home ?? {}).map(([k, v]) => ({ label: HOME_DOORS[k] || k, people: v.people, uses: v.uses })));
 const inaRows = computed(() => {
   const i = data.value?.inactivity ?? {};

@@ -97,7 +97,7 @@ const t = createTranslations({
   ai: { es: 'Buscar con IA', en: 'Search with AI' },
   aiSub: { es: 'Dinos qué quieres y lo buscamos en tiendas de EE. UU.', en: 'Tell us what you want and we find it in US stores.' },
   isNew: { es: 'Nuevo', en: 'New' },
-  personal: { es: 'Compras personales', en: 'Personal shopping' },
+  personal: { es: 'Personal shopping', en: 'Personal shopping' }, // the term people in Mexico know for the service (Alex 2026-12-22)
   personalSub: { es: 'Una shopper compra por ti en San Diego.', en: 'A shopper buys for you in San Diego.' },
   orders: { es: 'Mis envíos', en: 'My shipments' },
   ordersSub: { es: 'Dónde están tus paquetes y tus cajas.', en: 'Where your packages and boxes are.' },
