@@ -7,9 +7,23 @@
       </h1>
       <p class="mt-1 text-[14px] text-gray-500">{{ t.today }}</p>
 
+      <!-- Your US address: first, one line, one tap from copying (Alex 2026-12-22: "put this on the top") -->
+      <div class="mt-5 rounded-[1.2rem] border border-gray-200 bg-white px-4 py-3.5 flex items-center gap-3">
+        <span class="grid place-items-center w-9 h-9 rounded-xl bg-gray-100 text-gray-600 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" :d="ICONS.pin" /></svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="text-[12px] font-semibold text-gray-500">{{ t.address }}</p>
+          <p class="text-[14px] text-gray-900 sm:truncate"><b>BOXLY {{ user?.name || '' }}</b><span class="hidden sm:inline"> · </span><br class="sm:hidden">157 Virginia Ave Suite 835, San Ysidro, CA 92173</p>
+        </div>
+        <button type="button" class="shrink-0 rounded-xl bg-gray-900 text-white text-[13px] font-semibold px-3.5 py-2 active:scale-[.97]" @click="copyUsAddress">
+          {{ addressCopied ? t.copied : t.copy }}
+        </button>
+      </div>
+
       <!-- THE FOUR DOORS (Alex 2026-12-22, concept A): the four things people come for, at the same weight, each with its own colour —
            AI search is no longer a row in a list. Every door is counted (Telemetría → Funciones → Inicio). -->
-      <div class="mt-5 grid grid-cols-2 gap-3">
+      <div class="mt-3 grid grid-cols-2 gap-3">
         <NuxtLink
           v-for="d in doors"
           :key="d.to"
@@ -41,24 +55,10 @@
         <NuxtLink v-for="o in recent" :key="o.id" :to="`/app/orders/${o.id}`" class="flex items-center gap-3 px-4 py-3 border-t border-gray-100 hover:bg-gray-50" @click="trackEvent('home_click', { door: 'order' })">
           <div class="min-w-0 flex-1">
             <p class="text-[14px] font-semibold text-gray-900">#{{ o.order_number }}</p>
-            <p class="text-[12px] text-gray-500">{{ o.items_count ?? o.items?.length ?? 0 }} {{ t.packages }}</p>
+            <p class="text-[12px] text-gray-500">{{ o.items_count ?? o.items?.length ?? 0 }} {{ (o.items_count ?? o.items?.length ?? 0) === 1 ? t.package : t.packages }}</p>
           </div>
           <span :class="['rounded-full px-2.5 py-1 text-[11.5px] font-semibold', getCustomerStatus(o).badge]">{{ getCustomerStatus(o).label }}</span>
         </NuxtLink>
-      </div>
-
-      <!-- Your US address: one line, always one tap from copying -->
-      <div class="mt-4 rounded-[1.2rem] border border-gray-200 bg-white px-4 py-3.5 flex items-center gap-3">
-        <span class="grid place-items-center w-9 h-9 rounded-xl bg-gray-100 text-gray-600 shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" :d="ICONS.pin" /></svg>
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="text-[12px] font-semibold text-gray-500">{{ t.address }}</p>
-          <p class="text-[14px] text-gray-900 truncate"><b>BOXLY {{ user?.name || '' }}</b> · 157 Virginia Ave Suite 835, San Ysidro, CA 92173</p>
-        </div>
-        <button type="button" class="shrink-0 rounded-xl bg-gray-900 text-white text-[13px] font-semibold px-3.5 py-2 active:scale-[.97]" @click="copyUsAddress">
-          {{ addressCopied ? t.copied : t.copy }}
-        </button>
       </div>
 
       <!-- The rest, quietly -->
@@ -106,6 +106,7 @@ const t = createTranslations({
   onTheWay: { es: 'en camino', en: 'on the way' },
   myShipments: { es: 'Mis envíos', en: 'My shipments' },
   seeAll: { es: 'Ver todos', en: 'See all' },
+  package: { es: 'paquete', en: 'package' },
   packages: { es: 'paquetes', en: 'packages' },
   address: { es: 'Tu dirección en EE. UU.', en: 'Your US address' },
   copy: { es: 'Copiar', en: 'Copy' },
