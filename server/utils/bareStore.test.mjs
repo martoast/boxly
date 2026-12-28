@@ -13,6 +13,7 @@ for (const t of ['leggings de gymshark', 'Gymshark crest joggers talla S', 'teni
 const MORE = [...STORES, { id: 'bath-body-works', name: 'Bath & Body Works' }, { id: 'michael-kors', name: 'Michael Kors' }]
 ok('"Bath" is Bath & Body Works (Ilse 2026-11-12)', bareStoreAsk('Bath', MORE) === 'Bath & Body Works')
 ok('"BBW" and "MK" by their nicknames', bareStoreAsk('bbw', MORE) === 'Bath & Body Works' && bareStoreAsk('MK', MORE) === 'Michael Kors')
+ok('"Apple" is asked like a store when its sellers are live', bareStoreAsk('Apple', [...STORES, { id: 'apple', name: 'Apple' }]) === 'Apple' && bareStoreAsk('Apple', STORES) === null)
 ok('a nickname of a store we do not carry is nothing', bareStoreAsk('Bath', STORES) === null)
 const api = readFileSync(new URL('../api/assistant.post.ts', import.meta.url), 'utf8')
 ok('the first step must ask what they want there (the live browser needs somewhere specific to go)', /if \(bareStore && !\(steps \|\| \[\]\)\.length\) return \{ activeTools: \['ask_to_narrow'\], toolChoice: 'required' \}/.test(api))

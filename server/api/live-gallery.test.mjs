@@ -18,6 +18,7 @@ writeFileSync(tmp, [
   'const chain: any = new Proxy(function () {}, { get: () => chain, apply: () => chain })',
   'const z: any = chain',
   'const tool = (x: any) => x',
+  (/const WALLED_STORES = \[[\s\S]*?\n\]/.exec(readFileSync(new URL('./assistant.post.ts', import.meta.url), 'utf8')) || [''])[0],
   'export function make(ctx: any) {',
   '  const { token, messages, conversationId } = ctx',
   '  let liveCatalog = ctx.liveCatalog',
