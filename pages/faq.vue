@@ -19,11 +19,11 @@
   
   // Page meta
   useHead({
-    title: 'Preguntas Frecuentes - Boxly',
+    title: 'Preguntas frecuentes: envíos de Estados Unidos a México | Boxly',
     meta: [
       {
         name: 'description',
-        content: 'Encuentra respuestas a las preguntas más comunes sobre nuestro servicio de envíos entre San Diego y Tijuana.'
+        content: 'Tiempos, pagos, almacenamiento de 60 días, paqueterías, seguro y productos restringidos al traer tus compras de Estados Unidos a México con Boxly.'
       }
     ]
   })

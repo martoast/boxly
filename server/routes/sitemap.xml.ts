@@ -32,18 +32,18 @@ const PAGES: Array<{ path: string; priority: string; changefreq: string }> = [
   { path: '/how-it-works/casillero',  priority: '0.8', changefreq: 'monthly' },
   { path: '/how-it-works/online',     priority: '0.8', changefreq: 'monthly' },
   { path: '/how-it-works/in-person',  priority: '0.8', changefreq: 'monthly' },
+  { path: '/comprar-en-estados-unidos-desde-mexico', priority: '0.9', changefreq: 'monthly' },
+  { path: '/us-package-forwarding-to-mexico', priority: '0.8', changefreq: 'monthly' },
+  { path: '/caja',                    priority: '0.8', changefreq: 'monthly' },
   { path: '/faq',                     priority: '0.7', changefreq: 'monthly' },
   { path: '/help-center',             priority: '0.6', changefreq: 'monthly' },
   { path: '/expats',                  priority: '0.6', changefreq: 'monthly' },
 ]
 
 export default defineEventHandler((event) => {
-  const lastmod = new Date().toISOString().slice(0, 10)
-
   const urls = PAGES.map(
     (p) => `  <url>
     <loc>${SITE}${p.path}</loc>
-    <lastmod>${lastmod}</lastmod>
     <changefreq>${p.changefreq}</changefreq>
     <priority>${p.priority}</priority>
   </url>`

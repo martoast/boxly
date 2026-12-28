@@ -32,6 +32,7 @@
 <script setup>
 import { onMounted, computed } from 'vue'
 import LandingNavbar from '~/components/LandingNavbar.vue'
+import { SITE, ldScript, organizationLd } from '~/utils/seo'
 
 const route = useRoute()
 const { t: createTranslations, initializeLanguage } = useLanguage()
@@ -67,12 +68,19 @@ const t = createTranslations(translations)
 
 // SEO Meta
 useSeoMeta({
-  title: 'Boxly - Compra en cualquier tienda del mundo y recíbelo en México',
-  ogTitle: 'Boxly - Compra en cualquier tienda del mundo y recíbelo en México',
-  description: 'Compra en cualquier tienda del mundo y recíbelo en México. Te damos un domicilio en USA, consolidamos tus paquetes y enviamos a todo México al mejor precio.',
-  ogDescription: 'Compra en cualquier tienda del mundo y recíbelo en México. Te damos un domicilio en USA, consolidamos tus paquetes y enviamos a todo México al mejor precio.',
+  title: 'Boxly: compra en Estados Unidos y recibe en México',
+  ogTitle: 'Boxly: compra en Estados Unidos y recibe en México',
+  description: 'Casillero en San Diego, California. Compra en tiendas de Estados Unidos, juntamos tus paquetes en una sola caja y la enviamos a tu casa en México a precio fijo.',
+  ogDescription: 'Casillero en San Diego, California. Compra en tiendas de Estados Unidos, juntamos tus paquetes en una sola caja y la enviamos a tu casa en México a precio fijo.',
   ogImage: 'https://boxly.mx/og-image.png',
   twitterCard: 'summary_large_image',
+})
+
+// Every public page says which address is its own (no query, no trailing slash) and who Boxly is (schema.org) — search engines and
+// AI assistants had neither (2026-12-28).
+useHead({
+  link: [{ key: 'canonical', rel: 'canonical', href: () => `${SITE}${route.path === '/' ? '/' : route.path.replace(/\/+$/, '')}` }],
+  script: [ldScript('ld-org', organizationLd())],
 })
 
 // Resource hints — warm DNS + TLS to the API and the image CDN before

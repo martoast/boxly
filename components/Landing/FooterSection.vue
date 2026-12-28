@@ -102,6 +102,10 @@
             {{ t.pricingLink }}
           </NuxtLink>
           <span class="hidden sm:inline text-white/30">|</span>
+          <NuxtLink to="/comprar-en-estados-unidos-desde-mexico" class="text-white/70 no-underline hover:text-white transition-colors text-sm sm:text-base">
+            {{ language === 'en' ? 'Buying guide' : 'Guía para comprar en EE. UU.' }}
+          </NuxtLink>
+          <span class="hidden sm:inline text-white/30">|</span>
           <NuxtLink to="/terms-of-service" class="text-white/70 no-underline hover:text-white transition-colors text-sm sm:text-base">
             {{ t.termsLink }}
           </NuxtLink>
@@ -121,7 +125,7 @@
 </template>
 
 <script setup>
-const { t: createTranslations } = useLanguage()
+const { t: createTranslations, language } = useLanguage()
 
 const translations = {
   addressUSA: {

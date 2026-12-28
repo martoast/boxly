@@ -47,6 +47,7 @@
 <script setup>
 import BoxPricing from '~/components/BoxPricing.vue'
 import FooterSection from '~/components/Landing/FooterSection.vue'
+import { boxServiceLd, ldScript } from '~/utils/seo'
 
 const { t: createTranslations } = useLanguage()
 
@@ -80,5 +81,8 @@ useSeoMeta({
   ogLocale: 'es_MX',
   twitterCard: 'summary_large_image',
 })
-useHead({ link: [{ rel: 'canonical', href: 'https://boxly.mx/precios' }] })
+// the box prices as data, the same live ones the table shows
+const { prices, load } = useBoxPrices()
+await load()
+useHead({ script: [ldScript('ld-service', boxServiceLd(prices.value, { S: 'Caja Chica', M: 'Caja Mediana', L: 'Caja Grande', XL: 'Caja Extra grande' }))] })
 </script>

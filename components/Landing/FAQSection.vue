@@ -47,7 +47,8 @@
   
         <!-- Right Column - FAQ Items -->
         <div class="grid-col divide-y">
-          <div v-for="faq in filteredFaqs" :key="faq.id" class="faq-item py-6">
+          <!-- every question is in the page (the other group only hidden), so search engines and assistants read all of them -->
+          <div v-for="faq in faqs" v-show="faq.category === selectedCategory" :key="faq.id" class="faq-item py-6">
             <button
               @click="toggleFaq(faq.id)"
               class="w-full text-left flex justify-between items-start group"
@@ -97,7 +98,8 @@
   </template>
   
   <script setup>
-  import { ref, computed } from "vue";
+  import { ref } from "vue";
+  import { faqLd, ldScript } from "~/utils/seo";
   import {
     TruckIcon,
     ShieldCheckIcon,
@@ -276,10 +278,7 @@
     },
   ];
 
-  // Computed
-  const filteredFaqs = computed(() => {
-    return faqs.filter((faq) => faq.category === selectedCategory.value);
-  });
+  useHead({ script: [ldScript('ld-faq', faqLd(faqs.map((f) => ({ q: f.question.es, a: f.answer.es.join(' ') }))))] });
   
   // Methods
   const toggleFaq = (faqId) => {

@@ -32,7 +32,6 @@ useHead({
     { property: 'og:title', content: 'Calculadora de envío USA a México | Cuánto cuesta tu caja' },
     { property: 'og:description', content: 'Calcula cuánto cuesta traer tus compras de Estados Unidos a México. Precio fijo por tamaño de caja, sin sorpresas en la aduana ni costos ocultos.' },
   ],
-  link: [{ rel: 'canonical', href: 'https://boxly.mx/shipping-calculator' }],
 })
 
 
