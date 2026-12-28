@@ -159,6 +159,8 @@ export default defineNuxtConfig({
           name: 'description', 
           content: 'Compra en cualquier parte del mundo y recibe en México. Te damos un domicilio en USA, consolidamos tus paquetes y enviamos a todo México al mejor precio.'
         },
+        // Bing Webmaster Tools
+        { name: 'msvalidate.01', content: 'E0871D5148CB5A658D0157F6584E5EA0' },
         // Facebook domain verification
         {
           name: 'facebook-domain-verification',
