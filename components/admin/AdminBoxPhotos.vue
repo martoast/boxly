@@ -82,7 +82,7 @@ import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoQueueBar from '~/components/admin/BoxPhotoQueueBar.vue'
 import BoxPhotoSearch from '~/components/admin/BoxPhotoSearch.vue'
 import BoxPhotoViewer from '~/components/admin/BoxPhotoViewer.vue'
-import { clock, countSent, dayTitle, errorText, isDay, missingFirst, neededRows, progress, progressText, readDay, refreshed, sentTo, shiftDay, todayIn, withHolds } from '~/utils/boxPhotos'
+import { clock, countSent, dayTitle, errorText, isDay, missingFirst, neededRows, orderOfPhoto, progress, progressText, readDay, refreshed, sentTo, shiftDay, todayIn, withHolds } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 import { visibleInterval } from '~/utils/sharedPoll'
 
@@ -170,7 +170,7 @@ const choosing = ref(null)
 const shoot = (order, number, files = null) => { camera.value = { order, number, files } }
 const view = (order, number) => { viewer.value = { order, number } }
 useBackCloses(() => !!(camera.value || viewer.value), () => { camera.value = null; viewer.value = null })
-const orderOf = (p) => [...orders.value, ...pending.value, ...found.value].find((o) => o.order_id === p.order_id) || { order_id: p.order_id, order_number: p.order_number, customer: p.customer, boxes: [], holds: [] }
+const orderOf = (p) => orderOfPhoto(p, [...orders.value, ...pending.value.filter((o) => !o.partial), ...found.value])
 const rescue = async (to) => { const p = choosing.value; choosing.value = null; await queue.move(p.id, to) }
 
 const blocking = ref(null)

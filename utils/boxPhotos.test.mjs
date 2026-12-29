@@ -18,6 +18,11 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
     pending: [{ order_id: 4, order_number: 'B-4', customer: 'Luis', number: 1, label: 'S', date: '2026-12-26' }, { order_id: 4, order_number: 'B-4', customer: 'Luis', number: 3, label: 'S', date: '2026-12-26' }] })
   assert.deepEqual(d.orders[0].boxes.map((b) => b.number), [1, 2]); assert.equal(d.pending.length, 1); assert.deepEqual(d.pending[0].boxes.map((b) => b.number), [1, 3]); assert.equal(d.pending[0].date, '2026-12-26')
   assert.equal(d.pending[0].partial, true); assert.equal(B.namesBox(d.pending[0]), true); assert.equal(B.boxTitle(3, B.boxTotal(d.pending[0]), 'es'), 'Caja 3'); assert.equal(B.boxTitle(1, 0, 'es'), 'Caja 1'); assert.equal(B.namesBox(d.orders[0]), true); assert.equal(B.namesBox({ boxes: [{ number: 1 }] }), false)
+  const mine = { order_id: 9, order_number: 'B-9', customer: 'Ana' } // refused, while the page of Luis's order is open: never offered Luis's boxes
+  assert.deepEqual(B.orderOfPhoto(mine, d.orders), { ...mine, boxes: [], holds: [], unknown: true }); assert.equal(B.orderOfPhoto({ order_id: d.orders[0].order_id }, d.orders), d.orders[0])
+  const [two, one] = B.readOrders([{ order_id: 5, number: 3, boxes_total: 3 }, { order_id: 6, number: 1, boxes_total: 1 }]) // the API says how many the order has
+  assert.equal(B.boxRows(B.readOrders([{ order_id: 7, boxes: [], unassigned: 1, unassigned_thumb: 'u.jpg' }])[0])[0].thumb, 'u.jpg')
+  assert.equal(B.boxTitle(3, B.boxTotal(two), 'es'), 'Caja 3 de 3'); assert.equal(B.namesBox(two), true); assert.equal(B.namesBox(one), false)
   assert.deepEqual(B.readDay(null), { date: null, orders: [], pending: [] }); assert.equal(B.readOrders({ data: [o(1, [0])] }).length, 1)
   console.log('ok - reads the day')
 }

@@ -100,7 +100,7 @@ const next = computed(() => nextBox(rows.value, props.number))
 // ---- the photos of this moment ----
 const shots = ref([]) // { id, number, thumb, photo_id, url }
 const mine = computed(() => shots.value.filter((s) => s.number === props.number).reverse())
-const off = queue.onSent((photo, p) => { const s = shots.value.find((x) => x.id === p.id); if (s) { s.photo_id = photo.id; s.url = photo.url } })
+const off = queue.onSent((photo, p) => { const s = shots.value.find((x) => x.id === p.id); if (s) { s.photo_id = photo.id; s.url = photo.url; s.thumb ||= photo.thumb_url /* a HEIC this browser cannot open */ } })
 // ---- "no se puede enviar": with a photo of this moment, or the next one ----
 const flagging = ref(false) // the next photo is the proof
 const holding = ref(false)

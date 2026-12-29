@@ -9,7 +9,7 @@ export type Lang = 'es' | 'en'
 /** "Revisar: puede que no se pueda enviar". `waiting`: still on this phone. */
 export type Hold = { id: number | string, box_number: number | null, reason: string, note: string | null, photo_ids: (number | string)[], by: string | null, created_at: string | null, resolved_at: string | null, resolved_by: string | null, resolution: string | null, resolution_note: string | null, waiting?: boolean }
 export type DayBox = { number: number, label: string | null, photos: number, visible: number, thumb: string | null, told_at: string | null }
-export type DayOrder = { order_id: number, order_number: string, customer: string, boxes: DayBox[], unassigned: number, needs_check: number, holds: Hold[], last_photo_at: string | null, notify_at: string | null, blocked: boolean, customer_visible: boolean, cancelled: boolean, gone: boolean, partial?: boolean, date?: string | null }
+export type DayOrder = { order_id: number, order_number: string, customer: string, boxes: DayBox[], unassigned: number, unassigned_thumb?: string | null, needs_check: number, holds: Hold[], last_photo_at: string | null, notify_at: string | null, blocked: boolean, customer_visible: boolean, cancelled: boolean, gone: boolean, partial?: boolean, total?: number, date?: string | null }
 export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string }
 export type Waiting = { id: string, order_id: number, box_number: number | null, state: string, thumb: string | null, removed?: boolean, at: number }
 export type WaitingHold = { id: string, order_id: number, box_number: number | null, reason: string, note: string | null, at: number, user_name?: string | null, photos: { id: string | null, photo_id: number | null }[] }
@@ -61,7 +61,7 @@ const holdsOf = (o: any): Hold[] => {
 }
 const order = (o: any): DayOrder => ({
   order_id: Number(o.order_id ?? o.id), order_number: String(o.order_number || ''), customer: String(o.customer?.name ?? o.customer ?? ''),
-  boxes: list(o.boxes).map(box).sort((a, b) => a.number - b.number), unassigned: Array.isArray(o.unassigned) ? o.unassigned.length : Number(o.unassigned) || 0,
+  boxes: list(o.boxes).map(box).sort((a, b) => a.number - b.number), unassigned: Array.isArray(o.unassigned) ? o.unassigned.length : Number(o.unassigned) || 0, unassigned_thumb: o.unassigned_thumb || null,
   needs_check: Array.isArray(o.unassigned) ? o.unassigned.filter((p: any) => p.needs_check).length : Number(o.needs_check) || 0,
   holds: holdsOf(o), last_photo_at: o.last_photo_at || null, notify_at: o.notify_at || null, cancelled: o.status === 'cancelled', gone: o.order_deleted === true, blocked: o.message_blocked === true || (typeof o.message_blocked === 'string' && o.message_blocked !== 'hold'), customer_visible: o.customer_visible !== false,
   date: o.date || o.planned_ship_date || o.ship_date || null,
@@ -72,10 +72,10 @@ export const readDetail = (res: any): DayOrder => order({ ...(res?.order || {}),
 export function readOrders(rows: any): DayOrder[] {
   const out = new Map<number, DayOrder>()
   for (const r of list(rows)) {
-    // a line per box brings only the boxes without photos: how many the order has is not known, so the number is always said
+    // a line per box brings only the boxes without photos: how many the order has is in boxes_total; without it the number is always said
     const partial = !Array.isArray(r.boxes)
     const o = order(Array.isArray(r.boxes) ? r : { ...r, boxes: r.number != null || r.box_number != null ? [{ number: r.number ?? r.box_number, label: r.label, photos: 0 }] : [] })
-    if (partial) o.partial = true
+    if (partial) { o.partial = true; o.total = Number(r.boxes_total) || 0 }
     const had = out.get(o.order_id)
     if (had) had.boxes = [...had.boxes, ...o.boxes.filter((b) => !had.boxes.some((x) => x.number === b.number))].sort((a, b) => a.number - b.number)
     else if (o.order_id) out.set(o.order_id, o)
@@ -107,7 +107,7 @@ export function boxRows(o: DayOrder, waiting: Waiting[] = []): BoxRow[] {
   // photos without a box: the only row of an order that has none yet, and a leftover row (never asked for) in the others.
   // A photo waiting for a box number the order no longer has is shown here too, never hidden
   const lost = mine.filter((w) => w.box_number != null && !o.boxes.some((b) => b.number === w.box_number))
-  if (!o.boxes.length) rows.push(row(null, null, o.unassigned, null, true))
+  if (!o.boxes.length) rows.push(row(null, null, o.unassigned, o.unassigned_thumb || null, true))
   else if (o.unassigned || lost.length || mine.some((w) => w.box_number == null) || openHolds(o).some((h) => !o.boxes.some((b) => b.number === h.box_number))) {
     const r = row(null, null, o.unassigned, null)
     r.waiting += lost.filter((w) => w.state !== 'refused').length
@@ -126,6 +126,9 @@ export function progress(orders: DayOrder[], waiting: Waiting[] = []) {
   return { total: rows.length, done, onlyHere: rows.filter((r) => r.done && !r.photos).length, missing: rows.length - done }
 }
 
+/** The order of a photo still on this phone. One this screen has not read is `unknown`: its boxes are asked for, never taken from another order. */
+export const orderOfPhoto = (p: { order_id: number, order_number: string, customer: string }, known: DayOrder[]) => known.find((o) => o.order_id === p.order_id) || { order_id: p.order_id, order_number: p.order_number, customer: p.customer, boxes: [], holds: [], unknown: true }
+
 /** What is missing first. Only on opening the list: afterwards every card stays where the thumb left it. */
 export const missingFirst = (orders: DayOrder[]) => [...orders].sort((a, b) => Number(progress([a]).missing === 0) - Number(progress([b]).missing === 0))
 /** A refresh: same places as before, new orders at the end, and pictures that already show are not loaded again (signed addresses change on every read). */
@@ -134,14 +137,14 @@ export function refreshed(before: DayOrder[], now: DayOrder[], broken: Set<strin
   return now
     .map((o) => {
       const old = before.find((x) => x.order_id === o.order_id)
-      return { ...o, boxes: o.boxes.map((b) => { const was = old?.boxes.find((x) => x.number === b.number); return was?.thumb && b.thumb && was.photos === b.photos && !broken.has(was.thumb) ? { ...b, thumb: was.thumb } : b }) }
+      return { ...o, unassigned_thumb: old?.unassigned_thumb && old.unassigned === o.unassigned && !broken.has(old.unassigned_thumb) ? old.unassigned_thumb : o.unassigned_thumb, boxes: o.boxes.map((b) => { const was = old?.boxes.find((x) => x.number === b.number); return was?.thumb && b.thumb && was.photos === b.photos && !broken.has(was.thumb) ? { ...b, thumb: was.thumb } : b }) }
     })
     .map((o, i) => ({ o, at: place.get(o.order_id) ?? before.length + i })).sort((a, b) => a.at - b.at).map((x) => x.o)
 }
 /** The API has one more photo of this box: count it now, without waiting for the next read. */
 export const countSent = (orders: DayOrder[], order_id: number, box_number: number | null, thumb: string | null, at = new Date().toISOString()): DayOrder[] => orders.map((o) => {
   if (o.order_id !== order_id) return o
-  if (box_number == null || !o.boxes.some((b) => b.number === box_number)) return { ...o, last_photo_at: at, notify_at: null, unassigned: o.unassigned + 1 }
+  if (box_number == null || !o.boxes.some((b) => b.number === box_number)) return { ...o, last_photo_at: at, notify_at: null, unassigned: o.unassigned + 1, unassigned_thumb: thumb || o.unassigned_thumb }
   return { ...o, last_photo_at: at, notify_at: null, boxes: o.boxes.map((b) => (b.number === box_number ? { ...b, photos: b.photos + 1, visible: b.visible + 1, thumb: thumb || b.thumb } : b)) }
 })
 /** Where a sent photo is NOW: a repeated send answers with the photo as it is, even moved or deleted since. null: nothing to count. */
@@ -190,8 +193,8 @@ export const resolutionText = (key: string | null, lang: Lang) => RESOLUTIONS.fi
 
 // ---- words -----------------------------------------------------------------------------------
 /** The box has to be named: the order has several, or this phone does not know how many. */
-export const namesBox = (o: Pick<DayOrder, 'boxes' | 'partial'>) => !!o.partial || o.boxes.length > 1
-export const boxTotal = (o: Pick<DayOrder, 'boxes' | 'partial'>) => (o.partial ? 0 : o.boxes.length)
+export const namesBox = (o: Pick<DayOrder, 'boxes' | 'partial' | 'total'>) => (o.partial ? o.total !== 1 : o.boxes.length > 1)
+export const boxTotal = (o: Pick<DayOrder, 'boxes' | 'partial' | 'total'>) => (o.partial ? o.total || 0 : o.boxes.length)
 /** "Caja 2 de 3". One box: just "Caja" (there is nothing to choose). No box: "Sin caja asignada". */
 export function boxTitle(number: number | null, total: number, lang: Lang): string {
   if (number == null) return total ? (lang === 'es' ? 'Sin caja asignada' : 'No box assigned') : (lang === 'es' ? 'Caja sin registrar' : 'Box not registered yet')
