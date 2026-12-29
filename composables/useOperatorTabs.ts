@@ -4,6 +4,7 @@
 export const useOperatorTabs = () => [
   { route: '/app/employee/label-scans', label: 'Dashboard' },
   ...(useState<any>('user').value?.warehouse_location === 'tijuana' ? [] : [{ route: '/app/employee/mailbox-check', label: 'PO box' }]),
+  { route: '/app/employee/box-photos', label: 'Box photos' },
   { route: '/app/employee/map', label: 'Map' },
   { route: '/app/employee/drop-off-receipts', label: 'Drop-offs' },
 ]

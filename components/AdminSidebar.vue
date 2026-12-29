@@ -288,6 +288,7 @@ import {
   GlobeAmericasIcon,
   ShieldCheckIcon,
   InboxArrowDownIcon,
+  CameraIcon,
 } from '@heroicons/vue/24/outline';
 
 const { $customFetch } = useNuxtApp();
@@ -315,6 +316,7 @@ const translations = {
   packages: { es: 'Paquetes', en: 'Packages' },
   dropOffReceipts: { es: 'Recibos de Entrega', en: 'Drop-off Receipts' },
   labelScans: { es: 'Escaneo de etiquetas', en: 'Label scans' },
+  boxPhotos: { es: 'Fotos de cajas', en: 'Box photos' },
   mailboxCheck: { es: 'Cuadre del buzón', en: 'PO box check' },
   customers: { es: 'Clientes', en: 'Customers' },
   search: { es: 'Buscar', en: 'Search' },
@@ -343,6 +345,7 @@ const navItems = computed(() => [
   { route: '/app/admin/orders', icon: ShoppingBagIcon, label: t.value.orders },
   { route: '/app/admin/operations-board', icon: CalendarDaysIcon, label: t.value.operationsBoard },
   { route: '/app/admin/boxes', icon: CubeIcon, label: t.value.boxes },
+  { route: '/app/admin/box-photos', icon: CameraIcon, label: t.value.boxPhotos },
   { route: '/app/admin/purchase-requests', icon: ShoppingCartIcon, label: t.value.purchaseRequests },
   { route: '/app/admin/purchased-products', icon: ClipboardDocumentCheckIcon, label: t.value.purchasedProducts },
   { route: '/app/admin/availability', icon: CalendarDaysIcon, label: t.value.shoppingTrips },

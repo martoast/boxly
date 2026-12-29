@@ -38,6 +38,7 @@
     "test:polling": "node --experimental-strip-types utils/sharedPoll.test.mjs && node --experimental-strip-types utils/liveShown.test.mjs",
     "test:team-flow": "node server/api/team-flow.test.mjs",
     "test:mailbox-check": "node --experimental-strip-types utils/mailboxCheck.test.mjs",
+    "test:box-photos": "node --experimental-strip-types utils/boxPhotos.test.mjs && node --experimental-strip-types utils/boxPhotoQueue.test.mjs",
     "test:label-upload": "node --experimental-strip-types utils/labelUploadOutbox.test.mjs"
   },
   "dependencies": {

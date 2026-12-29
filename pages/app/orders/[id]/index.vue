@@ -216,6 +216,9 @@
             </div>
           </div>
 
+          <!-- What we put in each box, before closing it (Alex 2026-12-29) -->
+          <OrderBoxPhotos :key="order.id" :order-id="order.id" />
+
           <!-- Address - Only for shipping orders -->
           <UserOrderAddress v-if="order.order_type !== 'crossing'" :order="order" />
 
@@ -388,6 +391,7 @@
 import { ref, computed, onMounted } from "vue";
 import UserOrderHeader from "~/components/user/UserOrderHeader.vue";
 import UserOrderStatusBanner from "~/components/user/UserOrderStatusBanner.vue";
+import OrderBoxPhotos from "~/components/user/OrderBoxPhotos.vue";
 import UserOrderAddress from "~/components/user/UserOrderAddress.vue";
 import UserOrderItemsList from "~/components/user/UserOrderItemsList.vue";
 import UserOrderModals from "~/components/user/UserOrderModals.vue";

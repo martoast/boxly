@@ -28,6 +28,9 @@ export default defineNuxtConfig({
     // the app does a full page load into and out of these pages (plugins/scannerIsolation.client.ts).
     '/app/admin/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
     '/app/employee/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
+    // Box photos for the share menu: sending a photo needs the file itself, and the storage does not let other sites read it. Private
+    // files: the signature in the address is what opens them, so no cookie of ours goes along.
+    '/box-photo-files/**': { proxy: { to: 'https://envioscomercialestj.sfo3.digitaloceanspaces.com/box-photos/**', headers: { cookie: '' } } },
     '/scan-photos/**': { proxy: 'https://envioscomercialestj.sfo3.digitaloceanspaces.com/label-scans/**' },
     // Retired in-person wizard pages: keep old links working (/in-person/review is pages/in-person/review.vue: it keeps ?cancelled=1).
     '/in-person/stores': { redirect: '/in-person' },
