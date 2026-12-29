@@ -58,6 +58,7 @@ const props = defineProps({
   send: { type: Function, required: true },
   shot: { type: Function, required: true },
   want: { type: Function, required: true },
+  another: { type: Function, required: true }, // are these barcodes of a label not scanned yet?
 })
 const emit = defineEmits(['done'])
 
@@ -70,7 +71,8 @@ const cam = useLabelCamera({
   paused: () => props.state.phase === 'ask', // the camera looks on while a label is read and saved: the next one is found by then
   mayShoot: () => canShoot(props.state),
   onLook: (v) => { if (v !== 'hold') props.send({ type: 'look', view: v === 'closer' || v === 'focus' ? 'far' : v === 'find' ? 'none' : 'good' }) },
-  onShot: (s, ms) => props.shot(s, ms),
+  onShot: (s, ms, byTime) => props.shot(s, ms, byTime),
+  another: (codes) => props.another(codes),
   noCamera: () => props.t.noCamera,
 })
 

@@ -1,6 +1,6 @@
 // node --experimental-strip-types utils/labelUploadOutbox.test.mjs
 import assert from 'node:assert/strict'
-import { createLimiter, withRetry, retryable, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from './labelUploadOutbox.ts'
+import { createLimiter, createNap, withRetry, retryable, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from './labelUploadOutbox.ts'
 
 // at most N at once, the rest wait their turn
 {
@@ -34,4 +34,13 @@ import { createLimiter, withRetry, retryable, UPLOAD_PARALLEL, RETRY_DELAYS_MS }
   await assert.rejects(withRetry(async () => { tries++; throw new Error('Load failed') }, { sleep: async () => {} }))
   assert.equal(tries, 1 + RETRY_DELAYS_MS.length)
   console.log(`ok - gives up after ${RETRY_DELAYS_MS.length} retries (~12 min; kept for later)`)
+}
+// the signal is back: what waits for its next try goes at once, and while it waited it held no place (the pickup's uploads, utils/labelUpload)
+{
+  const nap = createNap(), limit = createLimiter(2), t0 = Date.now(); let signal = false
+  const send = (n) => withRetry(() => limit(async () => { if (!signal) throw new Error('no response'); return n }), { sleep: nap.sleep })
+  const all = Promise.all([1, 2, 3, 4].map(send)); await new Promise((r) => setTimeout(r, 20))
+  assert.equal(await limit(async () => 'free'), 'free') // four are waiting to be sent again: the next label is not behind them
+  signal = true; nap.wake(); assert.deepEqual(await all, [1, 2, 3, 4]); assert.ok(Date.now() - t0 < 1000)
+  console.log('ok - signal back: everything waiting is sent now')
 }

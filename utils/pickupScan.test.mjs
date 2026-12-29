@@ -83,6 +83,17 @@ test('the package just done still in front of the camera is not called repeated'
   const p = phone(5); p.ok('T1'); p.t += 2000; p.shoot('T1'); assert.notEqual(p.s.note?.kind, 'again'); assert.equal(P.done(p.s), 1)
   p.t += P.LINGER_MS; p.shoot('T1'); assert.equal(p.s.note.kind, 'again')
 })
+test('the package just done, put down and shown again: said, once, and never while he only holds it there', () => {
+  const p = phone(5), look = (fresh) => { const id = `l${p.t}`; p.send({ type: 'shot', id }); p.send({ type: 'read', id, tracking: 'T1', name: null, fresh }) }
+  p.ok('T1'); for (let i = 0; i < 12; i++) { p.t += 900; look(false) } assert.notEqual(p.s.note?.kind, 'again') // 11 s in front of the camera
+  p.t += 900; look(true); assert.notEqual(p.s.note?.kind, 'again') // it left and came back within 2 s: he is putting it down
+  p.t += 900; look(false); p.t += 900; look(false); assert.equal(p.s.note.kind, 'again') // it is still there: he is scanning it
+  p.s = { ...p.s, note: null }; p.t += 900; look(false); assert.equal(p.s.note, null); assert.equal(P.done(p.s), 1)
+})
+test('unreadable: the wait counts from when he showed it, also the time the photo took', () => {
+  const p = phone(3); p.t = 5000; p.send({ type: 'shot', id: 'a', took: 2400 }); p.t += 300; p.send({ type: 'read', id: 'a', tracking: null, name: null })
+  assert.equal(P.closer(p.s, p.t), true); p.t += 1300; assert.equal(P.offerAnyway(p.s, p.t), true)
+})
 test('repeated for the API only: an old package is not counted, one the other person scanned is, once', () => {
   const p = phone(5)
   p.saved(p.shoot('OLD'), { tracking_number: 'OLD', duplicate: true, visit_id: null }); assert.equal(p.s.note.kind, 'again'); assert.equal(P.done(p.s), 0)

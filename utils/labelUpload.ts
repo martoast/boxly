@@ -13,17 +13,22 @@ export const labelOutboxEntry = (ns: string, key: string, image: Blob, batch: st
 })
 
 /** The two requests of a label, each sent again when the network drops it: the reading first (~3 KB, saved and matched), then the photo. */
-export function createLabelUploader(fetcher: (path: string, opts?: any) => Promise<any>, ns: () => string) {
+// `alive` (the pickup, one label at a time): how to wait between tries. Then a label waiting to be tried again does not hold a place (two of them
+// held both, and every next label waited 3 s for nothing), and a request that hangs is given up and sent again.
+export function createLabelUploader(fetcher: (path: string, opts?: any) => Promise<any>, ns: () => string, alive?: { sleep: (ms: number) => Promise<unknown> }) {
   const uploadLimit = createLimiter(UPLOAD_PARALLEL)
   const photoLimit = createLimiter(1) // the photo never holds the next label
+  const send = <T>(limit: <R>(task: () => Promise<R>) => Promise<R>, request: () => Promise<T>, onRetry?: OnRetry) =>
+    (alive ? withRetry(() => limit(request), { onRetry, sleep: alive.sleep }) : limit(() => withRetry(request, { onRetry })))
   type OnRetry = (attempt: number, e: any) => void
 
   const saveReading = async (p: PackedLabel, onRetry?: OnRetry) => {
     const t0 = performance.now()
-    const res = await uploadLimit(() => withRetry(() => fetcher(`${ns()}/label-scans`, {
+    const res = await send(uploadLimit, () => fetcher(`${ns()}/label-scans`, {
       method: 'POST',
       body: { batch: p.batch, packages: p.packages, ...(p.location ? { location: p.location } : {}), ...(p.visit ? { visit_id: p.visit, scan_key: p.key } : {}), timing: p.timing || {} },
-    }), { onRetry }))
+      ...(alive ? { timeout: 20_000 } : {}),
+    }), onRetry)
     p.timing = { ...(p.timing || {}), data_ms: Math.round(performance.now() - t0) }
     return res
   }
@@ -32,15 +37,15 @@ export function createLabelUploader(fetcher: (path: string, opts?: any) => Promi
   const sendPhoto = async (p: PackedLabel, onRetry?: OnRetry, extra: Record<string, number> = {}) => {
     const small = await uploadCopy(p.image)
     const t1 = performance.now()
-    const res = await photoLimit(() => withRetry(() => {
+    const res = await send(photoLimit, () => {
       const form = new FormData()
       form.append('image', small, 'label.jpg')
       p.rows!.forEach((id) => form.append('ids[]', String(id)))
       form.append('timing[photo_bytes]', String(small.size))
       if (p.timing?.data_ms != null) form.append('timing[data_ms]', String(p.timing.data_ms))
       for (const [k, v] of Object.entries(extra)) form.append(`timing[${k}]`, String(v))
-      return fetcher(`${ns()}/label-scans/photo`, { method: 'POST', body: form })
-    }, { onRetry }))
+      return fetcher(`${ns()}/label-scans/photo`, { method: 'POST', body: form, ...(alive ? { timeout: 90_000 } : {}) })
+    }, onRetry)
     const photoMs = Math.round(performance.now() - t1)
     if (photoMs) console.debug('[label-scan] photo', small.size, 'B in', photoMs, 'ms')
     return res

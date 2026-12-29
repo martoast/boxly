@@ -1,7 +1,7 @@
 <template>
   <div class="pk" :lang="lang">
     <!-- 3. SCAN, one at a time -->
-    <PickupScan v-if="step === 'scan' && scanning" ref="camera" :state="scan.state.value" :now="scan.now.value" :photo="scan.photo.value" :t="t" :index="customers" :ask="scan.askCustomers" :send="scan.send" :shot="scan.shot" :want="scan.wantAnyway" @done="step = 'look'" />
+    <PickupScan v-if="step === 'scan' && scanning" ref="camera" :state="scan.state.value" :now="scan.now.value" :photo="scan.photo.value" :t="t" :index="customers" :ask="scan.askCustomers" :send="scan.send" :shot="scan.shot" :want="scan.wantAnyway" :another="scan.another" @done="step = 'look'" />
 
     <!-- only for what was kept without a signal: one by one, before the finish -->
     <section v-else-if="step === 'scan' && asking" class="s">
@@ -15,12 +15,14 @@
       <div class="mid">
         <template v-if="home === 'some'"><div class="num">{{ expected }}</div><h1>{{ t.packages(expected) }}</h1></template>
         <h1 v-else-if="home === 'count'">{{ t.countThem }}</h1>
+        <h1 v-else-if="home === 'theirs'">{{ t.already(firstName(other?.by)) }}</h1>
         <template v-else-if="home === 'none'"><h1>{{ t.none }}</h1><p>{{ t.noneHint }}</p></template>
         <template v-else-if="home === 'failed'"><h1>{{ t.offline }}</h1><p>{{ t.offlineHint }}</p></template>
       </div>
       <p v-if="error" class="bad" role="alert">{{ error }}</p>
       <button v-if="home === 'failed'" type="button" class="b" :disabled="busy" @click="load">{{ t.retry }}</button>
       <button v-else-if="home === 'some' || home === 'count'" type="button" class="b" :disabled="busy" @click="begin(false)">{{ t.start }}</button>
+      <button v-else-if="home === 'theirs'" type="button" class="b" :disabled="busy" @click="begin(true)">{{ t.join }}</button>
       <button v-if="home" type="button" class="l" @click="go('scans')">{{ t.else }}</button>
     </section>
 
@@ -125,7 +127,7 @@ const t = computed(() => pickupText(lang.value))
 const me = computed(() => firstName(user.value?.name))
 
 const step = ref('home') // home | join | count | howmany | show | scan | look | done | told
-const home = ref('') // '' (loading) | some | count | none | failed
+const home = ref('') // '' (loading) | some | count | none | theirs (somebody is scanning what waited) | failed
 const expected = ref(null)
 const visit = ref(null)
 const other = ref(null)
@@ -158,17 +160,17 @@ const load = async () => {
   try {
     const current = await api('/visits/current')
     if (step.value !== 'home') return // he has already started
-    const v = ended.has(current.visit?.id) ? null : current.visit
+    const open = current.visit, v = ended.has(open?.id) ? null : open
     if (!current.enabled && !v) return go(props.admin ? 'check' : 'scans', true) // the API's own setting is off for this person
     const w = current.waiting
     expected.value = w?.count || null
     numbers.value = allNumbers(w)
-    home.value = !w || w.state === 'none' ? 'none' : w.state === 'stopped' ? 'count' : 'some'
-    if (pending && pending.id !== v?.id) setPending(null) // closed on the API: over
-    if (v && !(pending?.end && pending.closed)) await resume(v)
-    else if (pending?.end) { await scan.open(v); void tellFinish() } // done and closed here; its last scans are still being sent
-    else await scan.recover()
     other.value = v ? null : current.others?.[0] || null
+    home.value = !w || w.state === 'none' ? (other.value ? 'theirs' : 'none') : w.state === 'stopped' ? 'count' : 'some'
+    if (pending && pending.id !== open?.id) setPending(null) // closed on the API: over
+    if (v && !(pending?.end && pending.closed)) await resume(v)
+    else if (pending?.end) { await scan.open(open); void tellFinish() } // done and closed here; its last scans are still being sent
+    else await scan.recover()
   } catch (e) {
     console.error('[pickup]', e)
     if (step.value === 'home') home.value = 'failed'
@@ -230,13 +232,13 @@ const counted = async (n, answer) => {
 let countSent = Promise.resolve()
 const sendCount = () => {
   const { id, counted: n, clerk_answer } = pending
-  countSent = withRetry(() => api(`/visits/${id}`, { method: 'PATCH', body: { counted: n, clerk_answer, scanning: true } })).catch((e) => console.error('[pickup] count', e))
+  countSent = withRetry(() => api(`/visits/${id}`, { method: 'PATCH', body: { counted: n, clerk_answer, scanning: true } }), { sleep: scan.sleep }).catch((e) => console.error('[pickup] count', e))
   return countSent
 }
 const loadCustomers = async () => {
   if (customers.value) return
   try {
-    const list = (await withRetry(() => $customFetch(`${ns}/label-scans/customers`))).data.map(([id, name, city]) => ({ id, name, city }))
+    const list = (await withRetry(() => $customFetch(`${ns}/label-scans/customers`), { sleep: scan.sleep })).data.map(([id, name, city]) => ({ id, name, city }))
     list.forEach((c) => names.set(c.id, c.name))
     customers.value = indexCustomers(list)
   } catch (e) { console.warn('[pickup] customers: searching on the API instead', e?.status) }
@@ -261,7 +263,7 @@ const tellFinish = () => (telling ??= (async () => {
     if (!pending?.end || (s && s.visit === pending.id && !drained(s))) return
     await countSent
     const { id, end: told } = pending
-    await withRetry(() => api(`/visits/${id}/finish`, { method: 'POST', body: { counted: told.counted, clerk_answer: told.clerk_answer } }))
+    await withRetry(() => api(`/visits/${id}/finish`, { method: 'POST', body: { counted: told.counted, clerk_answer: told.clerk_answer } }), { sleep: scan.sleep })
     setPending(null)
     scan.forget()
     visit.value = null
@@ -283,12 +285,27 @@ const close = async () => {
 // two people in one visit: what the other one scanned counts here too
 let polling = null
 const look = async () => {
+  if (!document.hidden && step.value === 'home' && home.value === 'failed' && !busy.value) return void load()
+  // finished, and not all of it is there yet: a small question says whether the signal is back (phones do not always)
+  if (!document.hidden && pending?.end) { try { await api('/visits/current', { query: { waiting: 0 } }); scan.alive(); void tellFinish() } catch {} return }
   if (!['scan', 'look'].includes(step.value) || document.hidden || !scan.state.value) return
   const asked = scan.settled()
   try {
     const { visit: v } = await api('/visits/current', { query: { waiting: 0 } })
+    scan.alive()
     if (v) scan.sync(v, asked)
+    else if (visit.value && !busy.value && scan.state.value?.phase !== 'ask') await endedByOther(visit.value.id)
   } catch {}
+}
+/** The other one in this pickup finished it: the same end here, with what the API has (asking it to finish again changes nothing). */
+const endedByOther = async (id) => {
+  const { visit: v } = await api(`/visits/${id}/finish`, { method: 'POST', body: {} })
+  if (visit.value?.id !== id || !['scan', 'look'].includes(step.value)) return
+  end.value = { total: v.scanned, left: v.left_count || 0, counted: v.counted, clerk_answer: v.clerk_answer }
+  ended.add(id)
+  setPending({ id, end: end.value })
+  step.value = end.value.left ? 'told' : 'done'
+  void tellFinish()
 }
 
 // ---- everything else --------------------------------------------------------------------------
@@ -299,7 +316,7 @@ const go = (p, replace = false) => navigateTo(PATHS[p], { replace })
 const logout = async () => { try { await $customFetch('/auth/logout', { method: 'POST' }) } catch {} user.value = null; await navigateTo('/login') }
 
 const onBack = () => { if (!document.hidden && step.value === 'home' && !busy.value) void load() }
-const onOnline = () => { if (pending?.end) void tellFinish(); else if (pending && visit.value) void sendCount() }
+const onOnline = () => { if (step.value === 'home' && home.value === 'failed' && !busy.value) void load(); else if (pending?.end) void tellFinish(); else if (pending && visit.value) void sendCount() }
 onMounted(() => {
   void load()
   // ready before he needs them: the reader, the label finder

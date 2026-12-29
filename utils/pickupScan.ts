@@ -30,7 +30,7 @@ export type State = {
   note: Note | null
   unread: number | null // since when a label has been in view without its number being readable
   lost: number | null // since when that label is out of view (a flicker must not reset the wait)
-  last: { key: string, at: number } | null
+  last: { key: string, at: number, back?: boolean } | null // back: it left the view and came again
   later: Kept[], answers: Answer[]
   leaving: boolean // "I can't find them": finish with fewer than the target
 }
@@ -40,8 +40,8 @@ export type Row = { id: number, tracking_number?: string | null, recipient_name?
 export type Asked = { id: number, recipient_name: string | null, tracking_number?: string | null, candidates: Customer[] }
 export type Event = { now: number } & (
   | { type: 'look', view: 'none' | 'far' | 'good' } // what the finder sees, several times a second
-  | { type: 'shot', id: string }
-  | { type: 'read', id: string, tracking: string | null, name: string | null, anyway?: boolean } // anyway: the person asked for this photo
+  | { type: 'shot', id: string, took?: number } // took: ms the photo and its barcodes needed, he has been waiting that long already
+  | { type: 'read', id: string, tracking: string | null, name: string | null, anyway?: boolean, fresh?: boolean } // anyway: the person asked for this photo; fresh: the label before it had left the view
   | { type: 'read-failed', id: string }
   | { type: 'saved', id: string, row: Row, scanned?: number, added?: number } // scanned: packages the API has in this visit now; added 0: one it had by another number
   | { type: 'dropped', id: string } // the network lost it; it is sent again by itself
@@ -70,6 +70,7 @@ export const GOT_MS = 1500
 export const LAST_MS = 900 // the last ✓ is seen before the end screen
 export const WRAP_MS = 3000 // at the end, a last moment for what is still being sent
 export const LINGER_MS = 6000 // the package just done still in front of the camera is not news
+export const BACK_MS = 2000 // put down and shown again is, but not while he is still putting it down
 
 export const start = (visit: number, target: number, now: number): State => ({
   visit, target, seen: [], base: 0, phase: 'aim', now: null, since: now, note: null, unread: null, lost: null, last: null, later: [], answers: [], leaving: false,
@@ -103,9 +104,10 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
   const note = (kind: Note['kind'], name: string | null = null, ms = GOT_MS) => ({ note: { kind, name, until: now + ms } })
   const signal = (kind: 'ok' | 'ask' | 'again') => effects.push({ do: 'signal', kind })
   /** Same package twice: said once, never counted. The one just done, still in view, is not said at all. */
-  const again = (key: string) => {
-    const lingering = s.last?.key === key && now - s.last.at < LINGER_MS
-    aim(lingering ? { last: { key, at: now } } : { ...note('again'), last: { key, at: now } })
+  const again = (key: string, fresh = false) => {
+    const last = s.last?.key === key ? s.last : null, back = !!last && (fresh || !!last.back)
+    const lingering = !!last && now - last.at < (back ? BACK_MS : LINGER_MS)
+    aim(lingering ? { last: back ? { ...last!, back } : { key, at: now } } : { ...note('again'), last: { key, at: now } })
     if (!lingering) signal('again')
   }
   const keep = () => {
@@ -167,7 +169,7 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
     }
     case 'shot':
       if (!canShoot(s)) break
-      to({ phase: 'reading', since: now, now: { id: e.id, key: `#${e.id}`, tracking: null, name: null, at: now } })
+      to({ phase: 'reading', since: now - (e.took || 0), now: { id: e.id, key: `#${e.id}`, tracking: null, name: null, at: now } })
       break
     case 'read-failed':
       if (s.phase === 'reading' && s.now?.id === e.id) { aim({ unread: s.unread ?? s.since }); effects.push({ do: 'again' }) }
@@ -180,7 +182,7 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
         break
       }
       const key = e.tracking || s.now.key
-      if (s.seen.includes(key)) { again(key); break }
+      if (s.seen.includes(key)) { again(key, e.fresh); break }
       const item = { ...s.now, key, tracking: e.tracking, name: e.name }
       to({ phase: 'saving', since: now, now: item, note: null, unread: null, lost: null })
       effects.push({ do: 'save', item })

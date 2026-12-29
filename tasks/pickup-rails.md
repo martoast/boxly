@@ -18,3 +18,12 @@ One thing on the screen, one big button: how many wait → count them at the cou
 - label_scans.timing gets green_ms: from the photo to the answer on the screen.
 - Search is on the phone (utils/customerSearch.ts), from GET label-scans/customers, in memory only; without the list it asks the API.
 - Not measured here: the reader's own time (no model work on that machine). Real phones will say with green_ms.
+
+## App and API together (2026-12-29)
+Run for real (API on MySQL 8, built app, a live fake camera, two or three browsers). What it found, all fixed:
+- Signal back after a minute: what was kept waited up to another minute for its next try, and two waiting labels held both upload places, so each next one took 3 s. Now everything goes at once when anything gets through.
+- "Close" tapped with no signal at the end: the finish was forgotten and the pickup stayed open. Now it is sent.
+- A second person saw "Nothing to pick up" once the first label was scanned, and could not join. When the other one finished, this phone stayed at "3 of 4".
+- Straight from one label to the next: up to 3 s (the camera waited to see the first one leave). Now it asks for the barcode after 0.7 s.
+- Chrome's toBlob waited for an idle moment: up to 0.85 s of nothing per photo.
+- "Move closer" counted from after the photo was read (5.2 s); now from when he showed it (2.7 s with an unreadable barcode: that is the barcode's own hard passes).

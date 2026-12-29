@@ -5,7 +5,7 @@
  */
 import { createLabelReading, deviceInfo } from '~/utils/labelRead'
 import { createLabelUploader, labelOutboxEntry, type PackedLabel } from '~/utils/labelUpload'
-import { outboxDelete, outboxList, outboxPut, retryable, withRetry } from '~/utils/labelUploadOutbox'
+import { createNap, outboxDelete, outboxList, outboxPut, retryable, withRetry } from '~/utils/labelUploadOutbox'
 import { assignTracking, trackingsFrom } from '~/utils/labelTracking'
 import * as S from '~/utils/pickupScan'
 import { labelName, targetOf, type Visit } from '~/utils/pickupVisit'
@@ -16,7 +16,11 @@ const READER_WAIT_MS = 5000 // the reader is still loading (first time, weak sig
 export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns: string, location: string | null, nameOf: (customerId: number) => string | undefined, onSignal: (k: 'ok' | 'ask' | 'again') => void, onAgain: () => void }) {
   const { $customFetch } = useNuxtApp() as any
   const { warmReader, readLocally } = createLabelReading($customFetch, () => ns)
-  const uploader = createLabelUploader($customFetch, () => ns)
+  // THE SIGNAL IS BACK: something got through after something did not (or the phone says so): everything waiting for its next try goes now
+  const nap = createNap()
+  let weak = false
+  const alive = () => { if (weak) { weak = false; nap.wake(); void resend() } }
+  const uploader = createLabelUploader($customFetch, () => ns, nap)
   const state = shallowRef<S.State | null>(null)
   const now = ref(Date.now())
   const photo = ref('') // the photo of the package being asked about
@@ -53,15 +57,18 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   const wantAnyway = () => { wanted = true }
 
   // ---- a photo from the camera ------------------------------------------------------------------
-  async function shot({ barcodes, image, turn }: { barcodes: string[], image: Blob, turn: number | null }, captureMs: number) {
+  const codeOf = (barcodes: string[]) => assignTracking([null], trackingsFrom(barcodes))[0].pick?.tracking
+  /** Straight from one label to the next, the first one never out of view: the camera asks whether this is a new one. */
+  const another = (barcodes: string[]) => { const code = codeOf(barcodes); return !!code && code !== state.value?.last?.key }
+  async function shot({ barcodes, image, turn }: { barcodes: string[], image: Blob, turn: number | null }, captureMs: number, byTime = false) {
     const s = state.value
     if (!s || !S.canShoot(s)) return
     const id = `p${s.visit}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
     const shotAt = Date.now() - captureMs
-    send({ type: 'shot', id })
+    const code = codeOf(barcodes)
+    send({ type: 'shot', id, took: captureMs })
     // known from its barcode alone: said at once, without reading the name
-    const code = assignTracking([null], trackingsFrom(barcodes))[0].pick?.tracking
-    if (code && s.seen.includes(code)) { wanted = false; return send({ type: 'read', id, tracking: code, name: null }) }
+    if (code && s.seen.includes(code)) { wanted = false; return send({ type: 'read', id, tracking: code, name: null, fresh: !byTime }) }
     try {
       const timing: Record<string, any> = { capture_ms: captureMs, photo_orig_bytes: image.size, ...deviceInfo() }
       const t0 = performance.now()
@@ -74,7 +81,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
         packed.set(id, { image, packages, batch, location, timing, visit: s.visit, key: id, shotAt })
         showPhoto(image)
       }
-      send({ type: 'read', id, tracking: p.tracking_number, name: p.recipient_name, anyway })
+      send({ type: 'read', id, tracking: p.tracking_number, name: p.recipient_name, anyway, fresh: !byTime })
       wanted = false
       if (state.value?.now?.id !== id) packed.delete(id) // not taken: repeated, or no number yet
     } catch (e) {
@@ -96,23 +103,27 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     try {
       const kept = keep(id, p) // not waited for: the request goes out now
       if (!p.rows) {
-        const res = await uploader.saveReading(p, () => send({ type: 'dropped', id }))
+        const res = await uploader.saveReading(p, () => { weak = true; send({ type: 'dropped', id }) })
+        alive()
         const row = res.data?.[0]
         await kept
         settles++
         const named = nameOf(row.user_id)
+        const watched = state.value?.now?.id === id // still in his hand: not one that was kept and he went on
         send({ type: 'saved', id, scanned: res.visit?.scanned, added: res.visit?.added,
           row: { ...row, recipient_name: labelName(row.recipient_name), customer: row.user_id ? { id: row.user_id, name: named || labelName(row.recipient_name) || '' } : null } })
-        settled = Date.now()
+        if (watched) settled = Date.now()
         if (row.duplicate) return void await outboxDelete(id)
         p.rows = res.data.map((r: any) => r.id)
         await keep(id, p)
       }
       // green_ms: from the photo to the answer on the screen, the number this step is judged by (label_scans.timing)
-      await uploader.sendPhoto(p, undefined, p.shotAt && settled ? { green_ms: settled - p.shotAt } : {})
+      await uploader.sendPhoto(p, () => { weak = true }, p.shotAt && settled ? { green_ms: settled - p.shotAt } : {})
+      alive()
       await outboxDelete(id)
     } catch (e) { // after every try: it stays on the phone; the connection coming back, or opening the page, sends it
       console.error('[pickup] upload', e)
+      if (retryable(e)) weak = true
       send({ type: 'dropped', id })
     } finally {
       sending.delete(id)
@@ -126,12 +137,18 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     if (!item.scanId) return
     send({ type: 'candidates', scanId: item.scanId, list: await askCustomers(item.scanId).catch(() => []) })
   }
+  const answering = new Set<number>()
   async function answer(a: S.Answer) {
+    if (answering.has(a.scanId)) return // on its way already
+    answering.add(a.scanId)
     try {
-      await withRetry(() => $customFetch(`${ns}/label-scans/${a.scanId}`, { method: 'PUT', body: a.body }))
+      await withRetry(() => $customFetch(`${ns}/label-scans/${a.scanId}`, { method: 'PUT', body: a.body }), { sleep: nap.sleep, onRetry: () => { weak = true } })
+      alive()
     } catch (e) {
-      if (retryable(e)) return // still in the memory: sent when the connection is back
+      if (retryable(e)) { weak = true; return } // still in the memory: sent when the connection is back
       console.error('[pickup] answer', e)
+    } finally {
+      answering.delete(a.scanId)
     }
     send({ type: 'answered', scanId: a.scanId })
   }
@@ -178,9 +195,9 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   const forget = () => { state.value = null; showPhoto(null); remember() }
 
   let timer: any = null
-  const onOnline = () => void resend()
+  const onOnline = () => { weak = true; alive() }
   onMounted(() => { timer = setInterval(() => send({ type: 'tick' }), 100); window.addEventListener('online', onOnline) })
   onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('online', onOnline); showPhoto(null) })
 
-  return { state, now, photo, send, shot, wantAnyway, open, recover, resend, sync, settled, forget, thanks, warmReader, askCustomers }
+  return { state, now, photo, send, shot, another, wantAnyway, alive, sleep: nap.sleep, open, recover, resend, sync, settled, forget, thanks, warmReader, askCustomers }
 }

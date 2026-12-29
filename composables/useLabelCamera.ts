@@ -3,7 +3,7 @@
  * times a second and takes the photo by itself when a label is in view, close and sharp. Shared by the label scanner and by the pickup; each
  * draws its own screen and says what to do with a photo (`onShot`).
  */
-import { captureFrame } from '~/utils/labelPhoto'
+import { captureFrame, peekFrame } from '~/utils/labelPhoto'
 import { loadCv, findLabel } from '~/utils/labelQuad'
 
 // The checks (tuned on 54 real warehouse photos, 480 px analysis frames — see utils/labelQuad)
@@ -20,12 +20,14 @@ const NEW_VIEW = 45 // change vs the captured frame that means "a different labe
 // label to the next on look-alike boxes never changed the picture enough, nor lost the label, so the finder stayed on "next"
 // for good. After this long it shoots again anyway; a box shot twice comes back as "Ya escaneada", never saved twice.
 const REARM_MS = 3000
+const PEEK_MS = 700 // with `another`: the next label is known by its barcode, long before that
 const STEADY_FRAMES = 2 // two passing frames in a row (~0.2 s) — not one lucky frame
 
 type Shot = { barcodes: string[], image: Blob, turn: number | null }
 type Options = {
   video: Ref<any>, stage: Ref<any>, haptic: Ref<any>
-  onShot: (shot: Shot, captureMs: number) => void
+  onShot: (shot: Shot, captureMs: number, byTime: boolean) => void // byTime: it may be the label just taken, still there (REARM_MS)
+  another?: (barcodes: string[]) => boolean // straight from one label to the next: is this a label not taken yet? Asked every PEEK_MS until REARM_MS
   paused?: () => boolean // do not even look
   mayShoot?: () => boolean // look (the next label is already being found), but do not take it yet
   onLook?: (verdict: string) => void // find | next | closer | focus | hold
@@ -58,8 +60,10 @@ export function useLabelCamera(opts: Options) {
   let shotThumb: Uint8Array | null = null // the captured frame's thumbnail — for "is this a new label"
   let steady = 0
   let lost = 0 // frames in a row with no label
+  let byTime = false // armed again only because time went by: maybe the same label
   let armed = true // false right after a capture, until the next label shows up
   let shotAt = 0
+  let peekAt = 0
 
   function show(s: string, ms = 0) {
     status.value = s
@@ -102,6 +106,7 @@ export function useLabelCamera(opts: Options) {
   /** Shoot the same label again. */
   function rearm() {
     armed = true
+    byTime = false
     steady = 0
   }
 
@@ -110,16 +115,25 @@ export function useLabelCamera(opts: Options) {
     capturing = true
     try {
       const t0 = performance.now()
+      const maybeSame = byTime
       const shot = await captureFrame(video.value)
       const captureMs = Math.round(performance.now() - t0) // the full-resolution barcode decode: phone time, no network
-      armed = false
+      armed = byTime = false
       shotThumb = prevThumb
       shotAt = Date.now()
       steady = 0
-      opts.onShot(shot, captureMs)
+      opts.onShot(shot, captureMs, maybeSame)
     } finally {
       capturing = false
     }
+  }
+
+  /** The label just taken may still be there: only its barcode, fast. Another one is taken at once. */
+  async function peek() {
+    capturing = true
+    let other = false
+    try { other = opts.another!(await peekFrame(video.value)) } catch {} finally { capturing = false; peekAt = Date.now() }
+    if (other && running && !armed) { rearm(); await capture() }
   }
 
   /** Every 8th pixel's brightness — enough to tell a still hand from a moving one. */
@@ -152,12 +166,13 @@ export function useLabelCamera(opts: Options) {
     const img = ctx.getImageData(0, 0, work.width, work.height)
     const t = thumb(img)
     prevThumb = t
-    if (!armed && (diff(t, shotThumb) > NEW_VIEW || Date.now() - shotAt > REARM_MS)) { armed = true } // moved on to another label, or waited long enough
+    if (!armed && diff(t, shotThumb) > NEW_VIEW) armed = true
+    if (!armed && Date.now() - shotAt > REARM_MS) armed = byTime = true // moved on to another label, or waited long enough
     const r = findLabel(cv, img, view)
 
     if (!r) {
       steady = 0
-      if (++lost >= 3) { armed = true } // the captured label has left: ready for the next
+      if (++lost >= 3) { armed = true; byTime = false } // the captured label has left: ready for the next
       say(armed ? 'find' : 'next')
       opts.onLook?.(armed ? 'find' : 'next')
       return
@@ -165,7 +180,7 @@ export function useLabelCamera(opts: Options) {
     lost = 0
 
     let verdict = 'hold'
-    if (!armed) verdict = 'next'
+    if (!armed) { verdict = 'next'; if (opts.another && r.barcode >= MIN_BARCODE && r.sharp >= MIN_SHARP && Date.now() - Math.max(shotAt, peekAt) > PEEK_MS && (!opts.mayShoot || opts.mayShoot())) void peek() }
     else if (r.barcode < SEEN_BARCODE) verdict = 'find' // printing, but no label (cardboard art, a bag…)
     else if (r.barcode < MIN_BARCODE || r.span < MIN_SPAN) verdict = 'closer'
     else if (r.sharp < MIN_SHARP) verdict = 'focus'
@@ -255,6 +270,7 @@ export function useLabelCamera(opts: Options) {
     steady = 0
     lost = 0
     armed = true
+    byTime = false
     // not waited for: without a tap on this page yet (opened straight into the camera after a reload) it never answers
     try { audio?.resume?.()?.catch?.(() => {}) } catch {}
     if (await startCamera()) say(cv ? 'find' : status.value)
