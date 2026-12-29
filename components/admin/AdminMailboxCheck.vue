@@ -67,7 +67,7 @@
                 <div class="min-w-0">
                   <p class="truncate text-[13px] font-medium text-gray-600">{{ heading }}</p>
                   <h2 class="text-2xl font-extrabold leading-tight sm:text-3xl" :class="LOOK[result.tone].text" aria-live="polite">{{ result.title }}</h2>
-                  <p v-for="f in result.facts" :key="f" class="mt-1 text-sm font-medium text-gray-800">{{ f }}</p>
+                  <p v-for="f in facts" :key="f" class="mt-1 text-sm font-medium text-gray-800">{{ f }}</p>
                 </div>
               </div>
 
@@ -89,9 +89,18 @@
               <p class="py-1">{{ chapter.state === 'closed' ? t.countsMode : t.countsOpen }}</p>
               <button v-if="!isEmployee" type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="importing = true">{{ t.import }}</button>
             </div>
+            <!-- charged and not scanned, and no missing package explains it: a person can say why -->
+            <div v-if="gapToExplain(chapter)" class="flex min-h-[48px] items-center justify-between gap-3 border-t border-gray-100 py-0.5 pl-4 pr-2 text-sm">
+              <p class="py-1 font-medium text-gray-900">{{ t.gapOf(gapToExplain(chapter)) }}</p>
+              <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openGap">{{ t.explain }}</button>
+            </div>
             <ul v-if="chapter.pickups.length" class="divide-y divide-gray-100 border-t border-gray-100">
+              <li v-for="p in chapter.pickups.filter((x) => x.gap_settled)" :key="`gap${p.id}`" class="flex min-h-[48px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm">
+                <span class="flex min-w-0 items-start gap-1.5 py-1.5"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span class="min-w-0 break-words text-gray-700"><b class="font-semibold text-gray-900">{{ t.explained(p.gap_settled) }}</b> {{ p.gap_note }}</span></span>
+                <button type="button" :disabled="saving" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="undoGap(p)">{{ t.undo }}</button>
+              </li>
               <li v-for="p in chapter.pickups" :key="p.id" class="flex min-h-[44px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm text-gray-600">
-                <span class="tabular-nums">{{ t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}<template v-if="chapter.pickups.length > 1"> · {{ p.charged_count == null ? t.noCharge : t.charged(p.charged_count) }}</template></span>
+                <span class="tabular-nums">{{ t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}<template v-if="chapter.pickups.length > 1"> · {{ chargedOf(p) == null ? t.noCharge : t.charged(chargedOf(p)) }}</template></span>
                 <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openPickup(p, chapter)">{{ t.edit }}</button>
               </li>
             </ul>
@@ -207,6 +216,7 @@
 
     <MailboxRowSheet :row="openedRow" :chapter="openedRow && chapterOf(openedRow)" :here="view === 'now' && !searching ? chapter?.key : null" :lang="lang" :saving="saving" :error="sheetError" @close="openedRow = null" @copy="copy" @resolve="resolve" @undo="undo" @open-chapter="goChapter" />
     <MailboxPickupSheet :open="pickupOpen" :pickup="editing" :target="pickupFor" :suggested="suggested" :chapters="chapter ? [...index.chapters, chapter] : index.chapters" :lang="lang" :saving="saving" :error="sheetError" @close="pickupOpen = false" @save="savePickup" @remove="removePickup" />
+    <MailboxGapSheet :gap="explaining?.gap" :before="explaining?.pickup.gap_note || ''" :lang="lang" :saving="saving" :error="sheetError" @close="explaining = null" @save="saveGap" />
     <MailboxImportSheet v-if="!isEmployee" :open="importing" :ns="apiNs" :lang="lang" @close="importing = false" @imported="onImported" />
   </section>
 </template>
@@ -220,8 +230,9 @@ import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
+import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
 import MailboxImportSheet from '~/components/admin/MailboxImportSheet.vue'
-import { awaitingPickup, chapterTime, chargeGap, dayText, difference, firstSegment, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, timeText, verdict, whenText } from '~/utils/mailboxCheck'
+import { awaitingPickup, chapterTime, chargeGap, chargedOf, dayText, difference, firstSegment, gapToExplain, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, receiptLine, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, stillToScan, timeText, verdict, whenText } from '~/utils/mailboxCheck'
 import { visibleInterval } from '~/utils/sharedPoll'
 
 const { $customFetch } = useNuxtApp()
@@ -239,7 +250,7 @@ const STRINGS = {
   es: {
     title: 'Cuadre del buzón', subtitle: 'Lo que avisó y cobró el buzón contra lo que escaneamos en San Diego', register: 'Registrar recolección', registerShort: 'Recolección',
     now: 'Última', history: 'Anteriores', flags: 'Pendientes', loading: 'Cargando…', failed: 'No se pudo cargar', retry: 'Reintentar', offline: (h) => `Sin conexión. Datos de las ${h}`,
-    resultOf: 'Resultado de la recolección', announced: 'Avisados', charged: (n) => `${n} cobrados`, chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar',
+    resultOf: 'Resultado de la recolección', announced: 'Avisados', charged: (n) => `${n} cobrados`, chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar', gapOf: (n) => `${n} ${n === 1 ? 'cobrado' : 'cobrados'} sin escanear`, explain: 'Ya explicado', explained: (n) => `${n} ${n === 1 ? 'cobrado sin escanear, explicado' : 'cobrados sin escanear, explicados'}:`, gapSaved: 'Cobro explicado', separate: 'Quedaron como dos paquetes distintos',
     countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', countsOpen: 'Los avisos llegaron sin número de rastreo.', blank: (n) => `${n} ${n === 1 ? 'aviso' : 'avisos'} sin número`, range: (a, b) => (a === b ? `del ${a}` : `del ${a.split(' ').pop() === b.split(' ').pop() ? parseInt(a) : a} al ${b}`), pickedUp: 'Recogido', noCharge: 'falta lo cobrado', edit: 'Editar',
     next: 'Para la próxima:', nextCount: (n) => `${n} ${n === 1 ? 'paquete avisado' : 'paquetes avisados'}`,
     emptyTitle: 'Todavía no hay nada que comparar', emptyHint: 'Cuando el buzón avise de un paquete o se escanee en San Diego, aparece aquí.',
@@ -253,7 +264,7 @@ const STRINGS = {
   en: {
     title: 'PO box check', subtitle: 'What the PO box announced and charged, against what we scanned in San Diego', register: 'Register pickup', registerShort: 'Pickup',
     now: 'Latest', history: 'Earlier', flags: 'Pending', loading: 'Loading…', failed: 'Could not load', retry: 'Try again', offline: (h) => `No connection. Data from ${h}`,
-    resultOf: 'Pickup result', announced: 'Announced', charged: (n) => `${n} charged`, chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check',
+    resultOf: 'Pickup result', announced: 'Announced', charged: (n) => `${n} charged`, chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check', gapOf: (n) => `${n} charged, not scanned`, explain: 'Explain it', explained: (n) => `${n} charged, not scanned, explained:`, gapSaved: 'Charge explained', separate: 'They are now two different packages',
     countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', countsOpen: 'The notices came without tracking numbers.', blank: (n) => `${n} ${n === 1 ? 'notice' : 'notices'} without a number`, range: (a, b) => (a === b ? a : `${a} to ${b}`), pickedUp: 'Picked up', noCharge: 'charge not entered', edit: 'Edit',
     next: 'For the next one:', nextCount: (n) => `${n} ${n === 1 ? 'package announced' : 'packages announced'}`,
     emptyTitle: 'Nothing to compare yet', emptyHint: 'When the PO box announces a package or one is scanned in San Diego, it shows here.',
@@ -332,7 +343,7 @@ const load = async (quiet = false) => {
   try {
     const next = await read()
     if (mine !== run) return
-    const reading = quiet && (openedRow.value || pickupOpen.value || (listEl.value && listEl.value.getBoundingClientRect().top < 0))
+    const reading = quiet && (openedRow.value || pickupOpen.value || explaining.value || (listEl.value && listEl.value.getBoundingClientRect().top < 0))
     if (reading && moves(next)) held.value = next
     else apply(next)
   } catch (e) {
@@ -388,6 +399,7 @@ const loadMore = async () => {
 
 // ---- the pickup at a glance -------------------------------------------------------------------
 const result = computed(() => verdict(chapter.value, lang.value))
+const facts = computed(() => [...result.value.facts, needsCharge(chapter.value) || stillToScan(chapter.value) ? '' : receiptLine(chapter.value, lang.value)].filter(Boolean))
 const short = (c) => shortVerdict(c, lang.value)
 const days = computed(() => pickupDays(index.value.chapters, lang.value, true))
 const rowDays = computed(() => pickupDays(index.value.chapters, lang.value)) // on a row: no weekday, it must fit in one line
@@ -491,7 +503,7 @@ const change = async (work, done) => {
   } catch (e) {
     sheetError.value = t.value.saveFailed
     console.error(e)
-    if (!openedRow.value && !pickupOpen.value) toast.show({ message: sheetError.value, type: 'error' })
+    if (!openedRow.value && !pickupOpen.value && !explaining.value) toast.show({ message: sheetError.value, type: 'error' })
   } finally {
     saving.value = false
   }
@@ -501,7 +513,7 @@ const resolve = ({ row, reason, note }) => change(
   (res) => {
     openedRow.value = null
     const id = res?.id ?? res?.resolution?.id ?? res?.data?.id
-    toast.show({ message: reasonLabel(reason, row, lang.value), type: 'success', duration: 6000, action: id ? { label: t.value.undo, callback: () => undo(id) } : null })
+    toast.show({ message: row.status === 'probable' && reason !== 'found' ? t.value.separate : reasonLabel(reason, row, lang.value), type: 'success', duration: 6000, action: id ? { label: t.value.undo, callback: () => undo(id) } : null })
   },
 )
 const undo = (id) => change(() => api(`/resolutions/${id}`, { method: 'DELETE' }), () => { openedRow.value = null; toast.show({ message: t.value.undone, type: 'info' }) })
@@ -515,7 +527,7 @@ const openPickup = (p = null, target = null, guess = false) => { sheetError.valu
 const registerPickup = () => openPickup(null, awaitingPickup(index.value.chapters), true)
 /** "Agregar" under Cobrados: on the pickup that has no number yet, or a new one at the time these packages were scanned. */
 const addCharge = () => {
-  const p = chapter.value.pickups.find((x) => x.charged_count == null)
+  const p = chapter.value.pickups.find((x) => chargedOf(x) == null)
   openPickup(p || null, chapter.value)
 }
 const savePickup = (body) => {
@@ -533,6 +545,20 @@ const removePickup = () => change(() => api(`/pickups/${editing.value.id}`, { me
   // a chapter that was only this pickup is gone with it
   if (route.query.c === `p${editing.value.id}`) navigateTo({ query: {} })
 })
+
+// a charge nobody can match to a package: how many, and why, saved on the pickup whose receipt says it
+const explaining = ref(null) // { pickup, gap }
+const openGap = () => {
+  sheetError.value = ''
+  const all = chapter.value.pickups
+  explaining.value = { gap: gapToExplain(chapter.value), pickup: all.find((p) => p.gap_settled) || all.findLast((p) => chargedOf(p) != null) }
+}
+const settleGap = (p, gap_settled, gap_note, message) => change(() => api(`/pickups/${p.id}`, { method: 'PUT', body: { gap_settled, gap_note } }), () => {
+  explaining.value = null
+  toast.show({ message, type: 'success' })
+})
+const saveGap = (note) => { const { pickup, gap } = explaining.value; settleGap(pickup, (pickup.gap_settled || 0) + gap, note, t.value.gapSaved) }
+const undoGap = (p) => settleGap(p, null, null, t.value.undone)
 
 const importing = ref(false)
 const onImported = (res) => {

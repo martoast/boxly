@@ -62,7 +62,7 @@
 <script setup>
 import { BackspaceIcon } from '@heroicons/vue/24/outline'
 import MailboxSheet from '~/components/admin/MailboxSheet.vue'
-import { fromLocalField, joinedBy, toLocalField, whenText } from '~/utils/mailboxCheck'
+import { chargedOf, fromLocalField, joinedBy, toLocalField, whenText } from '~/utils/mailboxCheck'
 
 const props = defineProps({
   open: Boolean,
@@ -86,13 +86,13 @@ const at = computed(() => fromLocalField(local.value))
 const MAX = 5000 // the API's limit
 const tooMany = computed(() => Number(count.value) > MAX)
 const scannedAt = computed(() => (props.target ? whenText(props.target.first_scan_at, props.lang) : ''))
-const joins = computed(() => !!props.target && joinedBy(at.value, props.chapters)?.key === props.target.key)
+const joins = computed(() => !!props.target && joinedBy(at.value, props.chapters, props.pickup?.id)?.key === props.target.key)
 const useScans = () => { another.value = false; local.value = toLocalField(props.target.first_scan_at) }
 const useNow = () => { another.value = true; local.value = toLocalField(new Date()) }
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
   phone.value = window.matchMedia('(max-width: 639px)').matches
-  count.value = props.pickup?.charged_count != null ? String(props.pickup.charged_count) : ''
+  count.value = String((props.pickup && chargedOf(props.pickup)) ?? '')
   local.value = toLocalField(props.pickup?.picked_up_at || props.target?.first_scan_at || new Date())
   editTime.value = false
   another.value = false

@@ -10,13 +10,14 @@ type Tone = 'red' | 'amber' | 'green' | 'gray'
 type RowStatus = 'matched' | 'probable' | 'missing' | 'unannounced' | 'late' | 'duplicate_notice' | 'unreadable_notice'
   | 'unreadable_scan' | 'duplicate_scan' | 'resolved' | 'recent' | 'waiting'
 type Reason = 'found' | 'not_ours' | 'returned' | 'with_po_box' | 'lost' | 'duplicate' | 'other'
-type Pickup = { id: number, picked_up_at: string, charged_count: number | null, charged_amount_cents: number | null, note: string | null, source: string }
+type Pickup = { id: number, picked_up_at: string, charged_count: number | null, charged_amount_cents: number | null,
+  charged_derived?: number | null, gap_settled?: number | null, gap_note?: string | null, note: string | null, source: string }
 type Counts = { announced: number, charged: number | null, scanned: number, matched: number, missing: number, unannounced: number,
-  probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number }
+  probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number, receipts_missing?: number }
 type Chapter = { key: string, state: 'open' | 'to_scan' | 'closed', level: 'red' | 'amber' | 'ok' | 'pending' | 'no_data', mode: 'tracking' | 'counts',
   from: string | null, to: string | null, first_scan_at: string | null, last_scan_at: string | null, scanned_by: string | null, pickups: Pickup[], counts: Counts }
 type Row = { id: string, status: RowStatus, tracking: string | null, carrier: string | null, recipient_name: string | null, image_url: string | null,
-  notice: { id: number, received_at: string, text: string | null } | null, scan: { id: number, created_at: string } | null, late_chapter: string | null,
+  notice: { id: number, received_at: string, text: string | null, tracking?: string | null } | null, scan: { id: number, created_at: string, tracking?: string | null } | null, late_chapter: string | null,
   resolution: { id: number, reason: Reason, note: string | null, by: string | null, at: string } | null, chapter_key: string }
 type SegmentKey = 'missing' | 'review' | 'unannounced' | 'next' | 'done' | 'waiting' | 'notices' | 'scans'
 
@@ -35,9 +36,22 @@ export function splitTracking(tracking: string | null | undefined): { head: stri
 const alnum = (s: string | null | undefined) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 export const MIN_SEARCH = 3
 /** Does this row carry these digits? Spaces and dashes never matter. */
-export function hasDigits(row: Pick<Row, 'tracking'>, query: string): boolean {
+export function hasDigits(row: Pick<Row, 'tracking'> & Partial<Pick<Row, 'notice' | 'scan'>>, query: string): boolean {
   const q = alnum(query)
-  return q.length >= MIN_SEARCH && alnum(row.tracking).includes(q)
+  return q.length >= MIN_SEARCH && [row.tracking, row.notice?.tracking, row.scan?.tracking].some((n) => alnum(n).includes(q))
+}
+
+type Piece = { text: string, differs: boolean }
+/** Two numbers to compare by eye, lined up at the end (where a label is read): each one in pieces, the ones that differ marked. */
+export function compareNumbers(a: string, b: string): [Piece[], Piece[]] {
+  const pieces = (x: string, y: string) => [...x].reduce((out: Piece[], ch, i) => {
+    const differs = ch !== y[y.length - x.length + i]
+    const last = out.at(-1)
+    if (last?.differs === differs) last.text += ch
+    else out.push({ text: ch, differs })
+    return out
+  }, [])
+  return [pieces(a, b), pieces(b, a)]
 }
 export const searchReady = (query: string) => alnum(query).length >= MIN_SEARCH
 
@@ -85,7 +99,7 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
   }
   if (c.level === 'no_data') {
     return { tone: 'gray', title: es ? 'Sin avisos para comparar' : 'No notices to compare',
-      facts: [es ? 'Esta recolección es anterior al primer aviso que tenemos.' : 'This pickup is older than the first notice we have.'] }
+      facts: [es ? 'No tenemos todos los avisos de esta recolección.' : 'We do not have every notice of this pickup.'] }
   }
 
   if (needsCharge(c)) {
@@ -204,7 +218,7 @@ export function rowHelp(row: Row, lang: Lang, c: Chapter | null = null): string 
   switch (row.status) {
     case 'missing': return stillToScan(c) ? '' : es ? 'El buzón avisó que lo recibió, pero no lo hemos escaneado.' : 'The PO box said it received it, but we have not scanned it.'
     case 'unannounced': return es ? 'Lo escaneamos, pero el buzón nunca avisó.' : 'We scanned it, but the PO box never announced it.'
-    case 'probable': return es ? 'El aviso y la etiqueta terminan igual, pero no son idénticos. Compara el número con la foto.' : 'The notice and the label end the same, but are not identical. Compare the number with the photo.'
+    case 'probable': return es ? 'Los dos números se parecen, pero no son iguales. Compáralos con la foto.' : 'The two numbers are alike, but not the same. Compare them with the photo.'
     case 'unreadable_notice': return es ? 'El aviso llegó sin número, no se puede comparar solo.' : 'The notice came without a number, so it cannot be compared.'
     case 'unreadable_scan': return es ? 'No se leyó el número de la etiqueta. Corrígelo en Escaneo de etiquetas.' : 'The label number was not read. Fix it in Label scans.'
     case 'recent': return es ? 'Avisaron poco antes de la recolección: puede venir en la próxima.' : 'Announced just before the pickup: it may come in the next one.'
@@ -240,7 +254,7 @@ export function reasonsFor(row: Row, c: Chapter | null = null): Reason[] {
   switch (row.status) {
     case 'missing': case 'recent': return ['found', 'with_po_box', 'returned', 'not_ours', 'duplicate', 'lost', 'other']
     case 'unannounced': return ['found', 'not_ours', 'duplicate', 'returned', 'other']
-    case 'probable': return ['found'] // "not the same one" has no reason: settling it would hide a package that is still missing
+    case 'probable': return ['found', 'other'] // yes / no. No is saved on the scan, so the announced one is judged alone and stays missing
     case 'unreadable_notice': return ['found', 'duplicate', 'not_ours', 'other']
     case 'unreadable_scan': return ['found', 'not_ours', 'duplicate', 'other']
     default: return []
@@ -300,11 +314,14 @@ export const noticesStale = (iso: string | null | undefined, now = Date.now()) =
 // ---- a pickup finds its scans -----------------------------------------------------------------
 
 const H = 3_600_000
-/** The scans a pickup saved at `at` would join: the API's rule, the first session from 3 h before it to 24 h after. */
-export function joinedBy(at: string | null, chapters: Chapter[]): Chapter | null {
+/** The scans a pickup saved at `at` would join, by the API's rule: the first ones within 24 h after it; the ones up to 3 h before
+ *  it when there are none, or when those have no pickup of their own (`own`: the id of the one being edited). */
+export function joinedBy(at: string | null, chapters: Chapter[], own: number | null = null): Chapter | null {
   const t = Date.parse(at || '')
-  return chapters.filter((c) => c.first_scan_at && Date.parse(c.first_scan_at) >= t - 3 * H && Date.parse(c.first_scan_at) <= t + 24 * H)
-    .sort((a, b) => Date.parse(a.first_scan_at!) - Date.parse(b.first_scan_at!))[0] || null
+  const near = chapters.map((c) => ({ c, late: Date.parse(c.first_scan_at || '') - t })).filter((x) => x.late >= -3 * H && x.late <= 24 * H).sort((a, b) => a.late - b.late)
+  const before = near.filter((x) => x.late < 0).pop()?.c
+  const after = near.find((x) => x.late >= 0)?.c
+  return (before && (!after || !before.pickups.some((p) => p.id !== own)) ? before : after) || null
 }
 /** Scanned today and nobody registered the pickup: "+ Recolección" is about these, whatever time it is now. */
 export function awaitingPickup(chapters: Chapter[], now = new Date()): Chapter | null {
@@ -317,6 +334,19 @@ export function awaitingPickup(chapters: Chapter[], now = new Date()): Chapter |
 type Index = { chapters: Chapter[], unresolved?: { missing?: number, unannounced?: number, probable?: number, charged_gap?: number } }
 /** Charged and not scanned, and nobody has said why (the API takes out what a person explained). */
 export const chargeGap = (c: Chapter) => (c.level === 'pending' || c.counts.charged == null ? 0 : c.counts.charged_gap ?? Math.max(0, c.counts.charged - c.counts.scanned))
+/** What nothing explains yet: the packages listed as missing explain a charge once each one is settled. */
+export const gapToExplain = (c: Chapter) => Math.max(0, chargeGap(c) - c.counts.missing)
+/** What a pickup's receipt charged: the count somebody typed, or its amount at $1 each. */
+export const chargedOf = (p: Pickup) => p.charged_count ?? p.charged_derived ?? null
+/** One line when the charge is not complete. '' when every receipt is in, or nobody has registered the pickup. */
+export function receiptLine(c: Chapter, lang: Lang): string {
+  const n = c.counts.receipts_missing || 0, all = c.pickups.length
+  if (!n) return ''
+  const es = isEs(lang)
+  const what = all === 1 ? (es ? 'Falta el recibo' : 'The receipt is missing')
+    : es ? `${n === 1 ? 'Falta 1 recibo' : `Faltan ${n} recibos`} de ${all}` : `${n} of ${all} receipts ${n === 1 ? 'is' : 'are'} missing`
+  return `${what}: ${c.counts.charged != null ? (es ? 'cobraron eso o más.' : 'they charged that or more.') : (es ? 'no sabemos cuánto cobraron en total.' : 'we do not know the total charged.')}`
+}
 /** Packages with something to do. An API that does not count the probable ones yet: the loaded pickups do. */
 export function openCount(i: Index | null | undefined): number {
   const u = i?.unresolved || {}

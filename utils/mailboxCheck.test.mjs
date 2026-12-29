@@ -62,6 +62,8 @@ const early = ch({ key: 's1', first_scan_at: '2026-12-28T18:00:00Z' }), prev = c
 const join = (at, list = [early, prev]) => m.joinedBy(at, list)?.key ?? null
 eq('saved 3.5 h after the first scan it joins nothing; up to 3 h after, or a day before, it does', ['2026-12-28T21:30:00Z', '2026-12-28T21:00:00Z', '2026-12-28T18:00:00Z', '2026-12-27T18:00:00Z', '2026-12-27T17:59:00Z'].map((a) => join(a)), [null, 's1', 's1', 's1', null])
 eq('two sessions in reach: the first one, as the API does', join('2026-12-28T17:00:00Z', [ch({ key: 's2', first_scan_at: '2026-12-28T23:00:00Z' }), early]), 's1')
+const taken = (id) => ({ ...early, pickups: [{ id }] }), later = ch({ key: 's2', first_scan_at: '2026-12-29T01:00:00Z' })
+eq('those scans have their pickup and others follow: a second one is about the others, moving the same one is not', [m.joinedBy('2026-12-28T19:00:00Z', [later, taken(7)])?.key, m.joinedBy('2026-12-28T19:00:00Z', [later, taken(7)], 7)?.key, m.joinedBy('2026-12-28T19:00:00Z', [taken(7)])?.key], ['s2', 's1', 's1'])
 const at8pm = new Date('2026-12-29T04:00:00Z')
 eq('scanned today without a pickup', [m.awaitingPickup([early], at8pm)?.key, m.awaitingPickup([{ ...early, pickups: [{ id: 1 }] }], at8pm), m.awaitingPickup([prev, early], at8pm), m.awaitingPickup([], at8pm)], ['s1', null, null, null])
 
@@ -69,7 +71,16 @@ eq('scanned today without a pickup', [m.awaitingPickup([early], at8pm)?.key, m.a
 eq('badge: with the ones to confirm, counted by the API or by the loaded pickups', [m.openCount({ chapters: [], unresolved: { missing: 2, unannounced: 1, probable: 3 } }), m.openCount({ chapters: [ch({}, { probable: 1 })], unresolved: { missing: 2, unannounced: 1 } }), m.openCount(null)], [6, 4, 0])
 eq('charge gap of a pickup', [m.chargeGap(ch({ level: 'red' }, { charged: 13 })), m.chargeGap(ch({}, { charged: 7 })), m.chargeGap(ch({}, { charged: null })), m.chargeGap(ch({ level: 'pending' }, { scanned: 0 }))], [3, 0, 0, 0])
 
+eq('a charge nothing explains: what is listed as missing is left out', [m.gapToExplain(ch({ level: 'red' }, { charged: 15, missing: 2, charged_gap: 5 })), m.gapToExplain(ch({ level: 'red' }, { charged: 12, missing: 3, charged_gap: 2 }))], [3, 0])
+const two = (c, pickups = [{ id: 1, charged_count: 6 }, { id: 2, charged_count: null }]) => m.receiptLine(ch({ pickups }, c), 'es')
+eq('a receipt is missing: one line', [two({ charged: null, receipts_missing: 1 }), two({ charged: 13, receipts_missing: 1 }), two({ charged: null, receipts_missing: 1 }, [{ id: 1 }]), two({ receipts_missing: 0 })],
+  ['Falta 1 recibo de 2: no sabemos cuánto cobraron en total.', 'Falta 1 recibo de 2: cobraron eso o más.', 'Falta el recibo: no sabemos cuánto cobraron en total.', ''])
+eq('a receipt with only its amount has a count', [m.chargedOf({ charged_count: null, charged_derived: 12 }), m.chargedOf({ charged_count: 0, charged_derived: null }), m.chargedOf({ charged_count: null })], [12, 0, null])
+
 // numbers
+eq('two numbers side by side: lined up at the end, the differing characters marked', m.compareNumbers('1Z0A3B', '1Z0A8B'), [[{ text: '1Z0A', differs: false }, { text: '3', differs: true }, { text: 'B', differs: false }], [{ text: '1Z0A', differs: false }, { text: '8', differs: true }, { text: 'B', differs: false }]])
+eq('one longer than the other', m.compareNumbers('9912345678', '12345678').map((x) => x.map((y) => [y.text, y.differs])), [[['99', true], ['12345678', false]], [['12345678', false]]])
+eq('either number of a pair is found', [m.hasDigits({ tracking: '1ZB', notice: { tracking: '1ZA777' }, scan: null }, '777'), m.hasDigits({ tracking: '1ZB', notice: null, scan: null }, '777')], [true, false])
 eq('last 6', m.splitTracking('9400100000000000123456'), { head: '9400100000000000', tail: '123456' })
 eq('short number: last 4', m.splitTracking('AB12345'), { head: 'AB1', tail: '2345' })
 eq('search ignores spaces and case', [m.hasDigits(row('n1', 'missing'), '1z 000aa'), m.hasDigits(row('n1', 'missing'), '01'), m.hasDigits({ tracking: null }, '123')], [true, false, false])

@@ -13,7 +13,6 @@ Contract: the API's /admin|employee/mailbox-check (one chapter per pickup; the A
 - The employee side is in English like the rest of the warehouse's screens; the admin side follows the language switch.
 - Every minute it reads again while visible. If the list being read would change, it waits behind a "Hay cambios" button.
 - Search covers what is loaded; the other pickups are read one by one only when asked (the API has no search by number).
-- "Probable" can only be confirmed: the API has no reason for "not the same package", and any other reason would hide a missing one.
 - layouts/employee.vue: a page can ask for more width (definePageMeta wide), used here for the table.
 
 ## After the review (2026-12-28)
@@ -23,3 +22,11 @@ Contract: the API's /admin|employee/mailbox-check (one chapter per pickup; the A
 - Phones: the list comes right under the verdict; search waits behind the magnifier, and results replace the verdict.
 - Pendientes counts the ones to confirm too (unresolved.probable, else the loaded pickups), has a red dot when only a charge is open, and lists those pickups.
 - "Quizá en la próxima" has its own list (Próxima), so "Por revisar" says the same number in the title and the tab.
+
+## Run against the real API (2026-12-28, local MySQL 8, made-up data)
+- A charge no missing package explains has "Ya explicado" (MailboxGapSheet): saved on the pickup as gap_settled + gap_note, with undo. It covers that many packages; what is listed as missing is left out, each of those is settled on its own.
+- "Por confirmar": both numbers one under the other, what differs marked. "No es el mismo" is saved on the scan as `other`, so the announced package counts as missing.
+- Import: filled / new / still blank / reopened, the time-zone warning, and no saving until the sender is known or chosen.
+- One line when a receipt is missing. A receipt with only its amount counts as charged ($1 each) and is not asked for again.
+- joinedBy follows the API when the scans before a pickup already have one of their own.
+- Search finds either number of a pair to confirm.
