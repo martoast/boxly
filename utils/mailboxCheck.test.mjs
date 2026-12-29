@@ -13,7 +13,12 @@ eq('3 missing', m.verdict(ch({ level: 'red' }, { missing: 3, scanned: 7 }), 'es'
 eq('1 missing, singular', m.verdict(ch({ level: 'red' }, { missing: 1 }), 'es').title, 'Falta 1 paquete')
 eq('charged more, no row missing: the charge is the title', m.verdict(ch({ level: 'red' }, { charged: 13 }), 'en').title, 'Charged for 3 more than we scanned')
 eq('unannounced is amber', m.verdict(ch({ level: 'amber' }, { unannounced: 2, scanned: 12, charged: 12 }), 'es'), { tone: 'amber', title: '2 paquetes sin aviso', facts: [] })
-eq('totals only: never says missing', m.verdict(ch({ level: 'amber', mode: 'counts' }, { missing: 5, announced: 12 }), 'es'), { tone: 'amber', title: 'Avisaron de 2 más de los que escaneamos', facts: [] })
+eq('totals only: never says missing', m.verdict(ch({ level: 'amber', mode: 'counts' }, { missing: 5, announced: 12 }), 'es'), { tone: 'amber', title: 'Avisaron de 2 más de los que escaneamos', facts: ['Lo cobrado sí es igual a lo escaneado.'] })
+eq('totals only, no charge yet: neutral, whatever the level says', ['amber', 'ok'].map((level) => { const v = m.verdict(ch({ level, mode: 'counts' }, { charged: null, announced: 12 }), 'es'); return [v.tone, v.title] }), [['gray', 'Falta el conteo cobrado'], ['gray', 'Falta el conteo cobrado']])
+eq('totals only, charged more: red, and first', m.verdict(ch({ level: 'red', mode: 'counts' }, { charged: 13, announced: 12 }), 'es').title, 'Cobraron 3 más de los que escaneamos')
+eq('with numbers, no charge yet: the packages decide', m.verdict(ch({}, { charged: null }), 'es').tone, 'green')
+eq('what the lists already count is not repeated under the title', m.verdict(ch({ level: 'red' }, { missing: 3, probable: 1, unannounced: 2, charged: 10 }), 'es').facts, [])
+eq('the title counts what its list holds', [m.verdict(ch({ level: 'amber' }, { probable: 1, unreadable: 2 }), 'es').title, m.segments([row('c3', 'probable'), row('n4', 'unreadable_notice'), row('c5', 'unreadable_scan'), row('n6', 'recent')], ch()).find((s) => s.key === 'review').rows.length], ['3 paquetes por revisar', 3])
 eq('amber with nothing named still says something', m.verdict(ch({ level: 'amber' }), 'es').title, 'Hay algo por revisar')
 eq('to scan, still in time', m.verdict(ch({ state: 'to_scan', level: 'pending' }, { scanned: 0, missing: 4 }), 'es').title, 'Falta escanear esta recolección')
 eq('to scan, too late: red', m.verdict(ch({ state: 'to_scan', level: 'red' }, { scanned: 0, missing: 4 }), 'es').tone, 'red')
@@ -27,16 +32,21 @@ eq('history: one phrase', m.shortVerdict(ch({ level: 'red' }, { missing: 3, scan
 // difference against scanned
 eq('difference', [m.difference(42, ch({}, { scanned: 39 })), m.difference(null, ch()), m.difference(4, ch({ state: 'to_scan', level: 'pending' }, { scanned: 0 })), m.difference(4, ch({ level: 'no_data' }))], [3, null, null, null])
 
+eq('a charge gap somebody explained is not said again', [m.verdict(ch({}, { charged: 13, charged_gap: 0 }), 'es'), m.chargeGap(ch({ level: 'red' }, { charged: 13, charged_gap: 2 })), m.verdict(ch({ level: 'red' }, { charged: 13, charged_gap: 2 }), 'es').title], [{ tone: 'green', title: 'Todo cuadra', facts: [] }, 2, 'Cobraron 2 más de los que escaneamos'])
+const scanning = ch({ state: 'to_scan', level: 'pending' }, { announced: 40, scanned: 5 })
+eq('still scanning: how many so far, and no row is judged', [m.verdict(scanning, 'es').title, m.verdict(scanning, 'es').facts[0], m.segments([row('n1', 'waiting'), row('c1', 'unannounced'), row('c2', 'matched')], scanning).map((s) => [s.key, s.rows.length]), m.rowStatus(row('c1', 'unannounced'), 'es', scanning).text], ['Escaneando esta recolección', 'Van 5 de 40 avisados. El resultado sale al terminar.', [['waiting', 1], ['done', 2]], 'Escaneado'])
+eq('a second photo of one package', [m.segmentOf(row('c1', 'duplicate_scan'), ch()), m.rowStatus(row('c1', 'duplicate_scan'), 'es', ch()).text, m.reasonsFor(row('c1', 'duplicate_scan'), ch())], ['done', 'Foto repetida', []])
+
 // lists
 const rows = [row('n1', 'missing'), row('c1', 'unannounced'), row('c2', 'matched'), row('n2', 'late'), row('n3', 'duplicate_notice'), row('c3', 'probable'), row('n4', 'recent')]
-eq('every status has its list', m.segments(rows, ch()).map((s) => [s.key, s.rows.length]), [['missing', 1], ['review', 2], ['unannounced', 1], ['done', 3]])
+eq('every status has its list', m.segments(rows, ch()).map((s) => [s.key, s.rows.length]), [['missing', 1], ['review', 1], ['unannounced', 1], ['next', 1], ['done', 3]])
 eq('opens on what is missing', m.firstSegment(m.segments(rows, ch())), 'missing')
 eq('nothing to do: opens on done', m.firstSegment(m.segments([row('c2', 'matched')], ch())), 'done')
 eq('no rows at all', m.firstSegment(m.segments([], ch())), 'missing')
-eq('totals only: notices and scans, whatever the status says', m.segments([row('n1', 'missing'), row('c1', 'unannounced')], ch({ mode: 'counts' })).map((s) => s.key), ['notices', 'scans'])
+eq('totals only: opens on the scans', m.firstSegment(m.segments([row('n1', 'unreadable_notice', { tracking: null }), row('c1', 'waiting')], ch({ mode: 'counts' }))), 'scans')
+eq('totals only: scans and notices, whatever the status says', m.segments([row('n1', 'missing'), row('c1', 'unannounced')], ch({ mode: 'counts' })).map((s) => s.key), ['scans', 'notices'])
 eq('totals only: the row does not say missing', m.rowStatus(row('n1', 'missing'), 'es', ch({ mode: 'counts' })), { tone: 'gray', text: 'Avisado' })
 eq('open chapter: one list', m.segments([row('n1', 'waiting'), row('n2', 'unreadable_notice')], ch({ state: 'open' })).map((s) => [s.key, s.rows.length]), [['waiting', 2]])
-eq('maybe-next goes under what needs an answer', m.segments([row('n4', 'recent'), row('c3', 'probable')], ch())[1].rows.map((r) => r.id), ['c3', 'n4'])
 eq('to scan, still in time: one list, its own words', [m.segments([row('n1', 'waiting')], ch({ state: 'to_scan', level: 'pending' })).map((s) => s.key), m.segmentLabel('waiting', 'es', ch({ state: 'to_scan', level: 'pending' })), m.rowStatus(row('n1', 'waiting'), 'es', ch({ state: 'to_scan', level: 'pending' })).text], [['waiting'], 'Por escanear', 'Por escanear'])
 eq('oldest notice first', m.segments([row('n1', 'missing'), row('n2', 'missing', { notice: { id: 2, received_at: '2026-12-25T20:00:00Z', text: null } })], ch())[0].rows.map((r) => r.id), ['n2', 'n1'])
 
@@ -44,6 +54,20 @@ eq('oldest notice first', m.segments([row('n1', 'missing'), row('n2', 'missing',
 eq('exactly one id: notice', m.resolutionTarget(row('n7', 'missing')), { notice_id: 7 })
 eq('a pair goes on its scan', m.resolutionTarget({ ...row('c8', 'probable'), notice: { id: 3 } }), { label_scan_id: 8 })
 eq('nothing to settle on a match, or before it is picked up or scanned', [m.reasonsFor(row('c1', 'matched')), m.reasonsFor(row('n1', 'waiting'), ch({ state: 'open' })), m.reasonsFor(row('n1', 'waiting'), ch({ state: 'to_scan', level: 'pending' }))], [[], [], []])
+
+eq('totals only: nobody is asked about a package without a number', [m.reasonsFor(row('n1', 'unreadable_notice', { tracking: null }), ch({ mode: 'counts' })), m.reasonsFor(row('n1', 'waiting'), ch({ mode: 'counts' })).length > 0, m.reasonsFor(row('n1', 'unreadable_notice', { tracking: null }), ch()).length > 0], [[], true, true])
+
+// a pickup and its scans (San Diego is UTC-8 here)
+const early = ch({ key: 's1', first_scan_at: '2026-12-28T18:00:00Z' }), prev = ch({ key: 's0', first_scan_at: '2026-12-26T18:00:00Z' })
+const join = (at, list = [early, prev]) => m.joinedBy(at, list)?.key ?? null
+eq('saved 3.5 h after the first scan it joins nothing; up to 3 h after, or a day before, it does', ['2026-12-28T21:30:00Z', '2026-12-28T21:00:00Z', '2026-12-28T18:00:00Z', '2026-12-27T18:00:00Z', '2026-12-27T17:59:00Z'].map((a) => join(a)), [null, 's1', 's1', 's1', null])
+eq('two sessions in reach: the first one, as the API does', join('2026-12-28T17:00:00Z', [ch({ key: 's2', first_scan_at: '2026-12-28T23:00:00Z' }), early]), 's1')
+const at8pm = new Date('2026-12-29T04:00:00Z')
+eq('scanned today without a pickup', [m.awaitingPickup([early], at8pm)?.key, m.awaitingPickup([{ ...early, pickups: [{ id: 1 }] }], at8pm), m.awaitingPickup([prev, early], at8pm), m.awaitingPickup([], at8pm)], ['s1', null, null, null])
+
+// what is open
+eq('badge: with the ones to confirm, counted by the API or by the loaded pickups', [m.openCount({ chapters: [], unresolved: { missing: 2, unannounced: 1, probable: 3 } }), m.openCount({ chapters: [ch({}, { probable: 1 })], unresolved: { missing: 2, unannounced: 1 } }), m.openCount(null)], [6, 4, 0])
+eq('charge gap of a pickup', [m.chargeGap(ch({ level: 'red' }, { charged: 13 })), m.chargeGap(ch({}, { charged: 7 })), m.chargeGap(ch({}, { charged: null })), m.chargeGap(ch({ level: 'pending' }, { scanned: 0 }))], [3, 0, 0, 0])
 
 // numbers
 eq('last 6', m.splitTracking('9400100000000000123456'), { head: '9400100000000000', tail: '123456' })
@@ -57,6 +81,9 @@ eq('the day the clock changes', m.fromLocalField('2026-11-01T10:00'), '2026-11-0
 eq('and back', m.toLocalField('2026-11-01T18:00:00.000Z'), '2026-11-01T10:00')
 eq('not a date', m.fromLocalField(''), null)
 eq('today / yesterday in San Diego', [m.whenText('2026-12-28T07:30:00Z', 'es', new Date('2026-12-28T20:00:00Z')), m.whenText('2026-12-28T18:05:00Z', 'en', new Date('2026-12-28T20:00:00Z'))], ['ayer, 11:30 p.m.', 'today, 10:05 AM'])
+const now = new Date('2026-12-28T20:00:00Z')
+eq('older than yesterday: only the day', ['2026-12-28T18:05:00Z', '2026-12-27T18:05:00Z', '2026-12-26T18:05:00Z', null].map((x) => m.shortWhen(x, 'es', now)), ['hoy, 10:05 a.m.', 'ayer, 10:05 a.m.', '26 dic', '—'])
+eq('two pickups on one day show the hour', [...m.pickupDays([ch({ key: 'a', first_scan_at: '2026-12-26T18:00:00Z' }), ch({ key: 'b', first_scan_at: '2026-12-26T23:00:00Z' }), prev, ch({ key: 'c', first_scan_at: '2026-12-24T18:00:00Z' })].filter((c) => c.key !== 's0'), 'es').values()], ['26 dic, 10:00 a.m.', '26 dic, 3:00 p.m.', '24 dic'])
 eq('PO box quiet for 3 days', [m.noticesStale('2026-12-24T00:00:00Z', Date.parse('2026-12-28T00:00:00Z')), m.noticesStale('2026-12-27T00:00:00Z', Date.parse('2026-12-28T00:00:00Z')), m.noticesStale(null)], [true, false, false])
 
 // WhatsApp text

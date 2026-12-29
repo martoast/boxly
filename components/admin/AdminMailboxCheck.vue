@@ -6,21 +6,31 @@
           <h1 class="text-xl min-[380px]:text-[22px] leading-tight sm:text-3xl font-extrabold text-gray-900">{{ t.title }}</h1>
           <p class="mt-1 hidden text-sm text-gray-500 sm:block">{{ t.subtitle }}</p>
         </div>
-        <button type="button" class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary-500 px-3.5 font-semibold text-white shadow-lg shadow-primary-500/20 hover:bg-primary-600" :aria-label="t.register" @click="openPickup()">
+        <button v-if="searchTucked" type="button" class="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-gray-200 bg-white text-gray-700 sm:hidden" :aria-label="t.search" @click="openSearch"><MagnifyingGlassIcon class="h-5 w-5" /></button>
+        <button type="button" class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary-500 px-3.5 font-semibold text-white shadow-lg shadow-primary-500/20 hover:bg-primary-600" :aria-label="t.register" @click="registerPickup">
           <PlusIcon class="h-5 w-5" /><span class="sm:hidden">{{ t.registerShort }}</span><span class="hidden sm:inline">{{ t.register }}</span>
         </button>
       </div>
 
-      <nav class="mb-4 grid grid-cols-3 rounded-xl bg-gray-200/70 p-1 sm:inline-grid" :aria-label="t.title">
-        <NuxtLink
-          v-for="v in views"
-          :key="v.key"
-          :to="{ query: v.query }"
-          class="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold sm:px-5"
-          :class="view === v.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
-          :aria-current="view === v.key ? 'page' : undefined"
-        >{{ v.label }}<span v-if="v.count" class="rounded-full bg-red-600 px-1.5 text-xs font-bold tabular-nums leading-5 text-white">{{ v.count }}</span></NuxtLink>
-      </nav>
+      <div class="mb-4 gap-4 sm:flex sm:items-center sm:justify-between">
+        <nav class="flex rounded-xl bg-gray-200/70 p-1" :aria-label="t.title">
+          <NuxtLink
+            v-for="v in views"
+            :key="v.key"
+            :to="{ query: v.query }"
+            class="inline-flex h-11 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold sm:px-5"
+            :class="view === v.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+            :aria-current="view === v.key ? 'page' : undefined"
+          >{{ v.label }}<span v-if="v.count" class="rounded-full bg-red-600 px-1.5 text-xs font-bold tabular-nums leading-5 text-white">{{ v.count }}</span><span v-else-if="v.dot" class="h-2.5 w-2.5 rounded-full bg-red-600"><span class="sr-only">{{ t.chargeOpen }}</span></span></NuxtLink>
+        </nav>
+
+        <!-- search by the digits people read on a label. On a phone it waits behind the magnifier, so what is missing comes first -->
+        <div v-if="canSearch" ref="searchEl" class="relative scroll-mt-20 max-sm:mt-3 sm:w-80" :class="searchTucked && 'max-sm:hidden'">
+          <MagnifyingGlassIcon class="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+          <input ref="searchInput" v-model="query" type="text" inputmode="search" autocomplete="off" autocapitalize="characters" spellcheck="false" :placeholder="t.search" :aria-label="t.search" class="h-12 w-full rounded-2xl border border-gray-200 bg-white pl-11 pr-12 text-base focus:outline-none focus:ring-2 focus:ring-primary-500">
+          <button v-if="query || searchOpen" type="button" class="absolute right-0.5 top-0.5 grid h-11 w-11 place-items-center text-gray-500" :class="!query && 'sm:hidden'" :aria-label="t.clear" @click="closeSearch"><XMarkIcon class="h-5 w-5" /></button>
+        </div>
+      </div>
 
       <p v-if="stale" role="status" class="mb-3 flex items-center justify-between gap-3 rounded-xl bg-gray-100 pl-3 text-sm text-gray-700">{{ t.offline(timeText(loadedAt, lang)) }}<button type="button" class="h-11 px-3 font-semibold text-primary-600" @click="load()">{{ t.retry }}</button></p>
 
@@ -37,58 +47,6 @@
       </div>
 
       <template v-else>
-        <!-- ONE PICKUP: does it add up? -->
-        <template v-if="view === 'now' && chapter">
-          <NuxtLink v-if="route.query.c" :to="{ query: chapter.state === 'open' ? {} : { v: 'history' } }" class="mb-2 inline-flex h-11 items-center gap-1 text-sm font-semibold text-primary-600"><ChevronLeftIcon class="h-4 w-4" />{{ chapter.state === 'open' ? t.now : t.history }}</NuxtLink>
-
-          <section class="overflow-hidden rounded-2xl border bg-white shadow-sm" :class="LOOK[result.tone].border" :aria-label="t.resultOf">
-            <div class="p-4 sm:p-5 lg:flex lg:items-center lg:justify-between lg:gap-8" :class="LOOK[result.tone].bg">
-              <div class="flex min-w-0 items-start gap-3">
-                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white" :class="LOOK[result.tone].dot"><component :is="LOOK[result.tone].icon" class="h-7 w-7" aria-hidden="true" /></span>
-                <div class="min-w-0">
-                  <p class="text-[13px] font-medium text-gray-600">{{ heading }}</p>
-                  <h2 class="text-2xl font-extrabold leading-tight sm:text-3xl" :class="LOOK[result.tone].text" aria-live="polite">{{ result.title }}</h2>
-                  <p v-for="f in result.facts" :key="f" class="mt-1 text-sm font-medium text-gray-800">{{ f }}</p>
-                </div>
-              </div>
-
-              <dl v-if="chapter.state !== 'open'" class="mt-4 grid grid-cols-3 gap-2 lg:mt-0 lg:w-[27rem] lg:shrink-0">
-                <div v-for="n in numbers" :key="n.key" class="flex flex-col rounded-xl bg-white px-2 py-3 text-center ring-1 ring-black/5">
-                  <dt class="text-xs font-semibold text-gray-600">{{ n.label }}</dt>
-                  <dd class="mt-1 text-[32px] font-extrabold leading-none tabular-nums text-gray-900">{{ n.value ?? '—' }}</dd>
-                  <dd v-if="n.add" class="mt-auto"><button type="button" class="-mb-2 h-11 w-full text-[13px] font-semibold text-primary-600" @click="addCharge">{{ t.add }}</button></dd>
-                  <dd v-else class="mt-1.5 text-xs font-semibold tabular-nums" :class="n.diff && result.tone !== 'green' ? (n.bad ? 'text-red-700' : 'text-amber-800') : 'text-gray-500'">{{ n.note }}</dd>
-                </div>
-              </dl>
-            </div>
-
-            <p v-if="chapter.mode === 'counts' && !noNotices(chapter)" class="border-t border-gray-100 px-4 py-3 text-sm text-gray-600">{{ t.countsMode }}</p>
-            <ul v-if="chapter.pickups.length" class="divide-y divide-gray-100 border-t border-gray-100">
-              <li v-for="p in chapter.pickups" :key="p.id" class="flex min-h-[44px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm text-gray-600">
-                <span class="tabular-nums">{{ t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}<template v-if="chapter.pickups.length > 1"> · {{ p.charged_count == null ? t.noCharge : t.charged(p.charged_count) }}</template></span>
-                <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openPickup(p)">{{ t.edit }}</button>
-              </li>
-            </ul>
-          </section>
-
-          <NuxtLink v-if="chapter.key !== 'open' && !route.query.c && index.open?.counts.announced" :to="{ query: { c: 'open' } }" class="mt-3 flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 text-sm text-gray-700 hover:bg-gray-50">
-            <span><b class="font-semibold text-gray-900">{{ t.next }}</b> {{ t.nextCount(index.open.counts.announced) }}</span><ChevronRightIcon class="h-4 w-4 shrink-0 text-gray-400" />
-          </NuxtLink>
-        </template>
-
-        <!-- nothing at all yet -->
-        <div v-if="view === 'now' && !chapter" class="rounded-2xl border border-gray-200 bg-white p-8 text-center">
-          <p class="font-semibold text-gray-900">{{ t.emptyTitle }}</p>
-          <p class="mx-auto mt-1 max-w-sm text-sm text-gray-500">{{ t.emptyHint }}</p>
-        </div>
-
-        <!-- search by the digits people read on a label -->
-        <div v-if="index.chapters.length || chapter" class="relative my-3">
-          <MagnifyingGlassIcon class="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
-          <input v-model="query" type="text" inputmode="search" autocomplete="off" autocapitalize="characters" spellcheck="false" :placeholder="t.search" :aria-label="t.search" class="h-12 w-full rounded-2xl border border-gray-200 bg-white pl-11 pr-12 text-base focus:outline-none focus:ring-2 focus:ring-primary-500">
-          <button v-if="query" type="button" class="absolute right-0.5 top-0.5 grid h-11 w-11 place-items-center text-gray-500" :aria-label="t.clear" @click="query = ''"><XMarkIcon class="h-5 w-5" /></button>
-        </div>
-
         <div v-if="searching" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <p class="px-4 pt-3 text-sm font-semibold text-gray-900" role="status">{{ t.found(hits.length) }}</p>
           <MailboxRows v-if="hits.length" class="mt-2" :rows="hits" :chapter-of="chapterOf" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
@@ -98,36 +56,102 @@
           </div>
         </div>
 
-        <!-- the checklist of this pickup -->
-        <div v-else-if="view === 'now' && chapter" ref="listEl" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-          <div v-if="lists.length > 1" role="tablist" class="flex border-b border-gray-200" @keydown.left.prevent="moveSeg(-1)" @keydown.right.prevent="moveSeg(1)">
-            <button
-              v-for="s in lists"
-              :id="`mbx-${s.key}`"
-              :key="s.key"
-              type="button"
-              role="tab"
-              :aria-selected="seg === s.key"
-              :tabindex="seg === s.key ? 0 : -1"
-              aria-controls="mbx-list"
-              class="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center border-b-[3px] px-1 lg:flex-none lg:flex-row lg:gap-2 lg:px-6"
-              :class="seg === s.key ? 'border-primary-500 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'"
-              @click="seg = s.key"
-            >
-              <span class="text-lg font-extrabold leading-tight tabular-nums" :class="segColour(s)">{{ s.rows.length }}</span>
-              <span class="whitespace-nowrap text-[13px] font-semibold">{{ segmentLabel(s.key, lang, chapter) }}</span>
-            </button>
+        <!-- ONE PICKUP: does it add up? -->
+        <div v-else-if="view === 'now' && chapter" class="flex flex-col gap-3">
+          <NuxtLink v-if="route.query.c" :to="{ query: chapter.state === 'open' ? {} : { v: 'history' } }" class="-my-2 inline-flex h-11 items-center gap-1 self-start text-sm font-semibold text-primary-600"><ChevronLeftIcon class="h-4 w-4" />{{ chapter.state === 'open' ? t.now : t.history }}</NuxtLink>
+
+          <section class="overflow-hidden rounded-2xl border bg-white shadow-sm" :class="LOOK[result.tone].border" :aria-label="t.resultOf">
+            <div class="p-4 sm:p-5 lg:flex lg:items-center lg:justify-between lg:gap-8" :class="LOOK[result.tone].bg">
+              <div class="flex min-w-0 items-start gap-3">
+                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white" :class="LOOK[result.tone].dot"><component :is="LOOK[result.tone].icon" class="h-7 w-7" aria-hidden="true" /></span>
+                <div class="min-w-0">
+                  <p class="truncate text-[13px] font-medium text-gray-600">{{ heading }}</p>
+                  <h2 class="text-2xl font-extrabold leading-tight sm:text-3xl" :class="LOOK[result.tone].text" aria-live="polite">{{ result.title }}</h2>
+                  <p v-for="f in result.facts" :key="f" class="mt-1 text-sm font-medium text-gray-800">{{ f }}</p>
+                </div>
+              </div>
+
+              <dl v-if="chapter.state !== 'open'" class="mt-4 grid grid-cols-3 gap-2 lg:mt-0 lg:w-[27rem] lg:shrink-0">
+                <div v-for="n in numbers" :key="n.key" class="flex flex-col rounded-xl bg-white px-2 py-3 text-center ring-1 ring-black/5">
+                  <dt class="text-xs font-semibold text-gray-600">{{ n.label }}</dt>
+                  <dd class="mt-1 text-[32px] font-extrabold leading-none tabular-nums text-gray-900">{{ n.value ?? '—' }}</dd>
+                  <dd v-if="n.add && !needsCharge(chapter)" class="mt-auto"><button type="button" class="-mb-2 h-11 w-full text-[13px] font-semibold text-primary-600" @click="addCharge">{{ t.add }}</button></dd>
+                  <dd v-else class="mt-1.5 text-xs font-semibold tabular-nums" :class="n.diff && !['green', 'gray'].includes(result.tone) ? (n.bad ? 'text-red-700' : 'text-amber-800') : 'text-gray-500'">{{ n.note }}</dd>
+                </div>
+              </dl>
+            </div>
+            <p v-if="numbers.some((n) => n.diff)" class="px-4 pb-3 text-center text-xs text-gray-600 sm:px-5 lg:text-right" :class="LOOK[result.tone].bg">{{ t.against }}</p>
+            <div v-if="needsCharge(chapter)" class="px-4 pb-4 sm:px-5" :class="LOOK[result.tone].bg">
+              <button type="button" class="h-12 w-full rounded-xl bg-primary-500 px-6 text-sm font-bold text-white hover:bg-primary-600 sm:w-auto" @click="addCharge">{{ t.addCharge }}</button>
+            </div>
+
+            <div v-if="blankMode" class="flex items-center justify-between gap-3 border-t border-gray-100 py-2 pl-4 pr-2 text-sm text-gray-600">
+              <p class="py-1">{{ chapter.state === 'closed' ? t.countsMode : t.countsOpen }}</p>
+              <button v-if="!isEmployee" type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="importing = true">{{ t.import }}</button>
+            </div>
+            <ul v-if="chapter.pickups.length" class="divide-y divide-gray-100 border-t border-gray-100">
+              <li v-for="p in chapter.pickups" :key="p.id" class="flex min-h-[44px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm text-gray-600">
+                <span class="tabular-nums">{{ t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}<template v-if="chapter.pickups.length > 1"> · {{ p.charged_count == null ? t.noCharge : t.charged(p.charged_count) }}</template></span>
+                <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openPickup(p, chapter)">{{ t.edit }}</button>
+              </li>
+            </ul>
+          </section>
+
+          <NuxtLink v-if="chapter.key !== 'open' && !route.query.c && index.open?.counts.announced" :to="{ query: { c: 'open' } }" class="flex max-sm:order-last min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 text-sm text-gray-700 hover:bg-gray-50">
+            <span><b class="font-semibold text-gray-900">{{ t.next }}</b> {{ t.nextCount(index.open.counts.announced) }}</span><ChevronRightIcon class="h-4 w-4 shrink-0 text-gray-400" />
+          </NuxtLink>
+
+          <!-- the checklist of this pickup -->
+          <div ref="listEl" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <div v-if="lists.length > 1" role="tablist" class="flex border-b border-gray-200" @keydown.left.prevent="moveSeg(-1)" @keydown.right.prevent="moveSeg(1)">
+              <button
+                v-for="s in lists"
+                :id="`mbx-${s.key}`"
+                :key="s.key"
+                type="button"
+                role="tab"
+                :aria-selected="seg === s.key"
+                :tabindex="seg === s.key ? 0 : -1"
+                aria-controls="mbx-list"
+                class="flex min-h-[60px] min-w-0 flex-auto flex-col items-center justify-center border-b-[3px] px-1 lg:flex-none lg:flex-row lg:gap-2 lg:px-6"
+                :class="seg === s.key ? 'border-primary-500 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'"
+                @click="seg = s.key"
+              >
+                <span class="text-lg font-extrabold leading-tight tabular-nums" :class="segColour(s)">{{ s.rows.length }}</span>
+                <span class="whitespace-nowrap text-[13px] font-semibold">{{ segmentLabel(s.key, lang, chapter) }}</span>
+              </button>
+            </div>
+            <div id="mbx-list" role="tabpanel" :aria-labelledby="lists.length > 1 ? `mbx-${seg}` : undefined">
+              <button v-if="seg === 'missing' && message" type="button" class="flex h-12 w-full items-center justify-center gap-2 border-b border-gray-100 bg-green-50 text-sm font-semibold text-green-800 hover:bg-green-100" @click="copy(message, t.copiedMessage)"><ChatBubbleLeftRightIcon class="h-5 w-5" />{{ t.copyMissing }}</button>
+              <MailboxRows v-if="shownRows.length" :rows="shownRows" :chapter-of="() => chapter" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
+              <!-- notices without a number are all alike: one line, not one row each -->
+              <template v-if="blankRows.length">
+                <button type="button" class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm font-semibold text-gray-800 hover:bg-gray-50" :class="shownRows.length && 'border-t border-gray-100'" :aria-expanded="showBlank" @click="showBlank = !showBlank">
+                  {{ blankLabel }}<ChevronDownIcon class="h-5 w-5 shrink-0 text-gray-400" :class="showBlank && 'rotate-180'" />
+                </button>
+                <MailboxRows v-if="showBlank" class="border-t border-gray-100" :rows="blankRows" :chapter-of="() => chapter" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
+              </template>
+              <p v-if="!shownRows.length && !blankRows.length" class="px-4 py-8 text-center text-sm text-gray-600">{{ t.emptyList[seg] || t.emptyList.other }}</p>
+            </div>
           </div>
-          <div id="mbx-list" role="tabpanel" :aria-labelledby="lists.length > 1 ? `mbx-${seg}` : undefined">
-            <button v-if="seg === 'missing' && message" type="button" class="flex h-12 w-full items-center justify-center gap-2 border-b border-gray-100 bg-green-50 text-sm font-semibold text-green-800 hover:bg-green-100" @click="copy(message, t.copiedMessage)"><ChatBubbleLeftRightIcon class="h-5 w-5" />{{ t.copyMissing }}</button>
-            <MailboxRows v-if="shownRows.length" :rows="shownRows" :chapter-of="() => chapter" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
-            <p v-else class="px-4 py-8 text-center text-sm text-gray-600">{{ t.emptyList[seg] || t.emptyList.other }}</p>
-          </div>
+        </div>
+
+        <!-- nothing at all yet -->
+        <div v-else-if="view === 'now' && !chapter" class="rounded-2xl border border-gray-200 bg-white p-8 text-center">
+          <p class="font-semibold text-gray-900">{{ t.emptyTitle }}</p>
+          <p class="mx-auto mt-1 max-w-sm text-sm text-gray-500">{{ t.emptyHint }}</p>
         </div>
 
         <!-- everything still open, from any pickup -->
         <template v-else-if="view === 'flags'">
-          <p v-if="index.unresolved?.charged_gap" class="mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{{ t.chargedGap(index.unresolved.charged_gap) }}</p>
+          <!-- closed while packages are listed under it, so those stay on the first screen -->
+          <details v-if="index.unresolved?.charged_gap" :open="!flags?.length" class="group mb-4 overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+            <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 [&::-webkit-details-marker]:hidden">{{ t.chargedGap(index.unresolved.charged_gap) }}<ChevronDownIcon class="h-5 w-5 shrink-0 group-open:rotate-180" aria-hidden="true" /></summary>
+            <NuxtLink v-for="c in gapChapters" :key="c.key" :to="{ query: { c: c.key } }" class="flex min-h-[52px] items-center gap-3 border-t border-gray-100 px-4 text-sm hover:bg-gray-50">
+              <span class="min-w-0 flex-1 py-2"><b class="block font-semibold text-gray-900">{{ days.get(c.key) }}</b><span class="tabular-nums text-gray-600">{{ t.chargedVs(c.counts.charged, c.counts.scanned) }}</span></span>
+              <b class="text-base tabular-nums text-red-700">+{{ chargeGap(c) }}</b><ChevronRightIcon class="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+            </NuxtLink>
+          </details>
           <div v-if="!flags?.length && !index.unresolved?.charged_gap" class="rounded-2xl border border-green-200 bg-green-50 p-8 text-center">
             <CheckCircleIcon class="mx-auto h-10 w-10 text-green-600" />
             <p class="mt-2 font-semibold text-gray-900">{{ t.noFlags }}</p>
@@ -135,7 +159,7 @@
           <div v-for="g in flagGroups" :key="g.key" class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
             <h2 class="flex items-baseline gap-2 px-4 py-3 text-base font-bold text-gray-900">{{ segmentLabel(g.key, lang) }}<span class="tabular-nums" :class="g.key === 'missing' ? 'text-red-700' : 'text-amber-800'">{{ g.rows.length }}</span></h2>
             <button v-if="g.key === 'missing' && missingMessage(g.rows, lang)" type="button" class="flex h-12 w-full items-center justify-center gap-2 border-y border-gray-100 bg-green-50 text-sm font-semibold text-green-800 hover:bg-green-100" @click="copy(missingMessage(g.rows, lang), t.copiedMessage)"><ChatBubbleLeftRightIcon class="h-5 w-5" />{{ t.copyMissing }}</button>
-            <MailboxRows :rows="g.rows" :chapter-of="() => null" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
+            <MailboxRows :rows="g.rows" :chapter-of="() => null" :pickup-of="(r) => rowDays.get(r.chapter_key)" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
           </div>
           <p v-if="flags?.length" class="text-center text-sm text-gray-500">{{ t.flagsNote }}</p>
         </template>
@@ -147,20 +171,21 @@
             <thead class="bg-gray-50 text-xs font-semibold text-gray-500">
               <tr>
                 <th scope="col" class="py-2.5 pl-4 text-left">{{ t.date }}</th>
-                <th v-for="k in ['announced', 'charged', 'scanned']" :key="k" scope="col" class="px-1.5 py-2.5 text-right sm:px-4"><abbr class="no-underline sm:hidden" :title="k === 'charged' ? t.chargedLabel : t[k]">{{ t.short[k] }}</abbr><span class="hidden sm:inline">{{ k === 'charged' ? t.chargedLabel : t[k] }}</span></th>
+                <th v-for="k in ['announced', 'charged', 'scanned']" :key="k" scope="col" class="px-1 py-2.5 text-right text-[11px] sm:px-4 sm:text-xs">{{ k === 'charged' ? t.chargedLabel : t[k] }}</th>
                 <th scope="col" class="hidden py-2.5 pl-6 text-left sm:table-cell">{{ t.result }}</th>
-                <th class="w-8" />
+                <th class="w-6 sm:w-8" />
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
               <tr v-for="c in index.chapters" :key="c.key" class="cursor-pointer hover:bg-gray-50" @click="navigateTo({ query: { c: c.key } })">
                 <td class="py-2.5 pl-4">
-                  <NuxtLink :to="{ query: { c: c.key } }" class="block font-semibold text-gray-900" @click.stop>{{ dayText(chapterTime(c), lang, true) }}</NuxtLink>
-                  <span class="mt-0.5 block sm:hidden"><MailboxStatus :tone="short(c).tone">{{ short(c).text }}</MailboxStatus></span>
+                  <NuxtLink :to="{ query: { c: c.key } }" class="block font-semibold text-gray-900" @click.stop>{{ days.get(c.key) }}</NuxtLink>
+                  <!-- runs on under the numbers instead of wrapping -->
+                  <span class="relative mt-0.5 block h-5 sm:hidden"><MailboxStatus :tone="short(c).tone" class="absolute left-0 top-0 whitespace-nowrap">{{ short(c).text }}</MailboxStatus></span>
                 </td>
-                <td v-for="k in ['announced', 'charged', 'scanned']" :key="k" class="px-1.5 text-right align-top text-base font-semibold tabular-nums sm:px-4 sm:align-middle max-sm:pt-2.5" :class="k !== 'scanned' && difference(c.counts[k], c) ? (short(c).tone === 'green' ? 'text-gray-900' : k === 'charged' && c.counts[k] > c.counts.scanned ? 'text-red-700' : 'text-amber-800') : 'text-gray-900'">{{ (k === 'announced' && noNotices(c) ? null : c.counts[k]) ?? '—' }}</td>
+                <td v-for="k in ['announced', 'charged', 'scanned']" :key="k" class="px-1 text-right align-top text-base font-semibold tabular-nums sm:px-4 sm:align-middle max-sm:pt-2.5" :class="k !== 'scanned' && difference(c.counts[k], c) ? (['green', 'gray'].includes(short(c).tone) ? 'text-gray-900' : k === 'charged' && chargeGap(c) ? 'text-red-700' : 'text-amber-800') : 'text-gray-900'">{{ (k === 'announced' && noNotices(c) ? null : c.counts[k]) ?? '—' }}</td>
                 <td class="hidden pl-6 sm:table-cell"><MailboxStatus :tone="short(c).tone">{{ short(c).text }}</MailboxStatus></td>
-                <td class="pr-3"><ChevronRightIcon class="h-4 w-4 text-gray-400" aria-hidden="true" /></td>
+                <td class="pr-2 sm:pr-3"><ChevronRightIcon class="h-4 w-4 text-gray-400" aria-hidden="true" /></td>
               </tr>
             </tbody>
           </table>
@@ -170,7 +195,7 @@
         <!-- where the notices come from -->
         <p class="mt-4 flex flex-wrap items-center justify-center gap-x-2 text-center text-[13px]" :class="quietPoBox ? 'text-amber-800' : 'text-gray-500'">
           <span>{{ index.last_notice_at ? `${t.lastNotice} ${whenText(index.last_notice_at, lang)}` : t.neverNotice }}<template v-if="quietPoBox">. {{ t.quiet }}</template></span>
-          <button v-if="!isEmployee" type="button" class="h-11 px-1 font-semibold text-primary-600" @click="importing = true">{{ t.import }}</button>
+          <button v-if="!isEmployee && !(view === 'now' && !searching && blankMode)" type="button" class="h-11 px-1 font-semibold text-primary-600" @click="importing = true">{{ t.import }}</button>
         </p>
       </template>
     </div>
@@ -181,7 +206,7 @@
     </div>
 
     <MailboxRowSheet :row="openedRow" :chapter="openedRow && chapterOf(openedRow)" :here="view === 'now' && !searching ? chapter?.key : null" :lang="lang" :saving="saving" :error="sheetError" @close="openedRow = null" @copy="copy" @resolve="resolve" @undo="undo" @open-chapter="goChapter" />
-    <MailboxPickupSheet :open="pickupOpen" :pickup="editing" :default-at="pickupAt" :lang="lang" :saving="saving" :error="sheetError" @close="pickupOpen = false" @save="savePickup" @remove="removePickup" />
+    <MailboxPickupSheet :open="pickupOpen" :pickup="editing" :target="pickupFor" :suggested="suggested" :chapters="chapter ? [...index.chapters, chapter] : index.chapters" :lang="lang" :saving="saving" :error="sheetError" @close="pickupOpen = false" @save="savePickup" @remove="removePickup" />
     <MailboxImportSheet v-if="!isEmployee" :open="importing" :ns="apiNs" :lang="lang" @close="importing = false" @imported="onImported" />
   </section>
 </template>
@@ -189,14 +214,14 @@
 <script setup>
 // Cuadre del buzón (Alex 2026-12-28): every package the PO box says it received, checked off against what San Diego scans.
 // Three views in the URL, so the phone's back button works: this pickup (default, ?c=<chapter>), ?v=history, ?v=flags.
-import { ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ChatBubbleLeftRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { CheckCircleIcon, CheckIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon } from '@heroicons/vue/20/solid'
 import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxImportSheet from '~/components/admin/MailboxImportSheet.vue'
-import { chapterTime, dayText, difference, firstSegment, hasDigits, missingMessage, noNotices, noticesStale, reasonLabel, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, timeText, verdict, whenText } from '~/utils/mailboxCheck'
+import { awaitingPickup, chapterTime, chargeGap, dayText, difference, firstSegment, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, timeText, verdict, whenText } from '~/utils/mailboxCheck'
 import { visibleInterval } from '~/utils/sharedPoll'
 
 const { $customFetch } = useNuxtApp()
@@ -214,28 +239,28 @@ const STRINGS = {
   es: {
     title: 'Cuadre del buzón', subtitle: 'Lo que avisó y cobró el buzón contra lo que escaneamos en San Diego', register: 'Registrar recolección', registerShort: 'Recolección',
     now: 'Última', history: 'Anteriores', flags: 'Pendientes', loading: 'Cargando…', failed: 'No se pudo cargar', retry: 'Reintentar', offline: (h) => `Sin conexión. Datos de las ${h}`,
-    resultOf: 'Resultado de la recolección', pickupOf: 'Recolección', announced: 'Avisados', charged: (n) => `${n} cobrados`, chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', more1: (n) => `${n} más`, less: (n) => `${n} menos`, inHouse: 'en bodega',
-    countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', pickedUp: 'Recogido', noCharge: 'falta lo cobrado', edit: 'Editar',
+    resultOf: 'Resultado de la recolección', announced: 'Avisados', charged: (n) => `${n} cobrados`, chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar',
+    countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', countsOpen: 'Los avisos llegaron sin número de rastreo.', blank: (n) => `${n} ${n === 1 ? 'aviso' : 'avisos'} sin número`, range: (a, b) => (a === b ? `del ${a}` : `del ${a.split(' ').pop() === b.split(' ').pop() ? parseInt(a) : a} al ${b}`), pickedUp: 'Recogido', noCharge: 'falta lo cobrado', edit: 'Editar',
     next: 'Para la próxima:', nextCount: (n) => `${n} ${n === 1 ? 'paquete avisado' : 'paquetes avisados'}`,
     emptyTitle: 'Todavía no hay nada que comparar', emptyHint: 'Cuando el buzón avise de un paquete o se escanee en San Diego, aparece aquí.',
     search: 'Buscar por los últimos dígitos', clear: 'Borrar búsqueda', found: (n) => (n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'No está en lo que ya buscamos'), dig: (n) => `Buscar en ${n} ${n === 1 ? 'recolección' : 'recolecciones'} más`, digging: 'Buscando…', searchedAll: (n) => `Se buscó en ${n} ${n === 1 ? 'recolección' : 'recolecciones'}. Para ir más atrás, carga más en Anteriores.`,
     copyMissing: 'Copiar los que faltan para WhatsApp', copied: 'Copiado', copiedMessage: 'Mensaje copiado. Pégalo en el chat del buzón.',
     emptyList: { missing: 'No falta ningún paquete.', unannounced: 'Todos los escaneados tenían aviso.', review: 'No hay nada por revisar.', waiting: 'Todavía no avisan de ningún paquete.', done: 'Todavía no hay paquetes listos.', other: 'No hay ninguno.' },
-    noFlags: 'No hay nada pendiente', chargedGap: (n) => `El buzón cobró ${n} ${n === 1 ? 'paquete' : 'paquetes'} más de los que escaneamos. En Anteriores ves en qué recolección.`, flagsNote: 'Últimos 60 días. Lo que se resuelve sale de esta lista.', noHistory: 'Todavía no hay recolecciones.', date: 'Fecha', result: 'Resultado', short: { announced: 'Avis.', charged: 'Cobr.', scanned: 'Esc.' }, more: 'Cargar más',
+    noFlags: 'No hay nada pendiente', chargedGap: (n) => `El buzón cobró ${n} ${n === 1 ? 'paquete' : 'paquetes'} más de los que escaneamos`, chargedVs: (a, b) => `Cobrados ${a} · Escaneados ${b}`, flagsNote: 'Últimos 60 días. Lo que se resuelve sale de esta lista.', noHistory: 'Todavía no hay recolecciones.', date: 'Fecha', result: 'Resultado', more: 'Cargar más',
     lastNotice: 'Último aviso del buzón:', neverNotice: 'Aún no llega ningún aviso del buzón.', quiet: 'Revisa que sigan llegando.', import: 'Importar chat', changes: 'Hay cambios · Actualizar',
     saved: 'Recolección guardada', removed: 'Recolección eliminada', undone: 'Quedó pendiente otra vez', undo: 'Deshacer', imported: (n) => `${n} ${n === 1 ? 'aviso guardado' : 'avisos guardados'}`, saveFailed: 'No se pudo guardar. Intenta de nuevo.',
   },
   en: {
     title: 'PO box check', subtitle: 'What the PO box announced and charged, against what we scanned in San Diego', register: 'Register pickup', registerShort: 'Pickup',
     now: 'Latest', history: 'Earlier', flags: 'Pending', loading: 'Loading…', failed: 'Could not load', retry: 'Try again', offline: (h) => `No connection. Data from ${h}`,
-    resultOf: 'Pickup result', pickupOf: 'Pickup', announced: 'Announced', charged: (n) => `${n} charged`, chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', more1: (n) => `${n} more`, less: (n) => `${n} fewer`, inHouse: 'on hand',
-    countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', pickedUp: 'Picked up', noCharge: 'charge not entered', edit: 'Edit',
+    resultOf: 'Pickup result', announced: 'Announced', charged: (n) => `${n} charged`, chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check',
+    countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', countsOpen: 'The notices came without tracking numbers.', blank: (n) => `${n} ${n === 1 ? 'notice' : 'notices'} without a number`, range: (a, b) => (a === b ? a : `${a} to ${b}`), pickedUp: 'Picked up', noCharge: 'charge not entered', edit: 'Edit',
     next: 'For the next one:', nextCount: (n) => `${n} ${n === 1 ? 'package announced' : 'packages announced'}`,
     emptyTitle: 'Nothing to compare yet', emptyHint: 'When the PO box announces a package or one is scanned in San Diego, it shows here.',
     search: 'Search by the last digits', clear: 'Clear search', found: (n) => (n ? `${n} ${n === 1 ? 'result' : 'results'}` : 'Not in what we searched so far'), dig: (n) => `Search ${n} more ${n === 1 ? 'pickup' : 'pickups'}`, digging: 'Searching…', searchedAll: (n) => `Searched ${n} ${n === 1 ? 'pickup' : 'pickups'}. To go further back, load more in Earlier.`,
     copyMissing: 'Copy the missing ones for WhatsApp', copied: 'Copied', copiedMessage: 'Message copied. Paste it in the PO box chat.',
     emptyList: { missing: 'No package is missing.', unannounced: 'Every scanned package was announced.', review: 'Nothing to check.', waiting: 'No packages announced yet.', done: 'No packages done yet.', other: 'None.' },
-    noFlags: 'Nothing pending', chargedGap: (n) => `The PO box charged for ${n} more ${n === 1 ? 'package' : 'packages'} than we scanned. Earlier shows which pickup.`, flagsNote: 'Last 60 days. What gets resolved leaves this list.', noHistory: 'No pickups yet.', date: 'Date', result: 'Result', short: { announced: 'Ann.', charged: 'Chg.', scanned: 'Scan' }, more: 'Load more',
+    noFlags: 'Nothing pending', chargedGap: (n) => `The PO box charged for ${n} more ${n === 1 ? 'package' : 'packages'} than we scanned`, chargedVs: (a, b) => `Charged ${a} · Scanned ${b}`, flagsNote: 'Last 60 days. What gets resolved leaves this list.', noHistory: 'No pickups yet.', date: 'Date', result: 'Result', more: 'Load more',
     lastNotice: 'Last PO box notice:', neverNotice: 'No PO box notice has arrived yet.', quiet: 'Check that they still arrive.', import: 'Import chat', changes: 'There are changes · Update',
     saved: 'Pickup saved', removed: 'Pickup deleted', undone: 'Pending again', undo: 'Undo', imported: (n) => `${n} ${n === 1 ? 'notice saved' : 'notices saved'}`, saveFailed: 'Could not save. Try again.',
   },
@@ -268,11 +293,12 @@ const chapter = computed(() => detail.value?.chapter || null)
 const views = computed(() => [
   { key: 'now', label: t.value.now, query: {} },
   { key: 'history', label: t.value.history, query: { v: 'history' } },
-  { key: 'flags', label: t.value.flags, query: { v: 'flags' }, count: (index.value.unresolved?.missing || 0) + (index.value.unresolved?.unannounced || 0) },
+  { key: 'flags', label: t.value.flags, query: { v: 'flags' }, count: openCount(index.value), dot: index.value.unresolved?.charged_gap > 0 },
 ])
 
 const read = async () => {
-  const idx = await api('', { query: { limit: 20 } })
+  // Pendientes names the pickup of every row, back 60 days: that needs a longer list
+  const idx = await api('', { query: { limit: view.value === 'flags' ? 50 : 20 } })
   const key = keyFor(idx)
   const [det, fl] = await Promise.all([
     view.value === 'now' && key ? api(`/${encodeURIComponent(key)}`) : null,
@@ -328,7 +354,7 @@ const applyHeld = () => { if (held.value) apply(held.value); held.value = null }
 
 // another chapter or view: its own data (what was read before shows at once)
 watch(() => [route.query.c, route.query.v], () => {
-  query.value = ''
+  closeSearch()
   if (view.value === 'now' ? !detail.value : view.value === 'flags' && !flags.value) loading.value = true
   load()
 })
@@ -363,19 +389,22 @@ const loadMore = async () => {
 // ---- the pickup at a glance -------------------------------------------------------------------
 const result = computed(() => verdict(chapter.value, lang.value))
 const short = (c) => shortVerdict(c, lang.value)
+const days = computed(() => pickupDays(index.value.chapters, lang.value, true))
+const rowDays = computed(() => pickupDays(index.value.chapters, lang.value)) // on a row: no weekday, it must fit in one line
+const gapChapters = computed(() => index.value.chapters.filter((c) => chargeGap(c) > 0 && Date.now() - Date.parse(chapterTime(c)) < 60 * 86_400_000))
 const heading = computed(() => {
   const c = chapter.value
   if (c.state === 'open') return c.from ? `${lang.value === 'es' ? 'Desde el' : 'Since'} ${dayText(c.from, lang.value, true)}` : ''
-  return [`${t.value.pickupOf} ${lang.value === 'es' ? 'del ' : 'of '}${dayText(chapterTime(c), lang.value, true)}`, c.scanned_by].filter(Boolean).join(' · ')
+  return [days.value.get(c.key) || dayText(chapterTime(c), lang.value, true), c.scanned_by].filter(Boolean).join(' · ')
 })
 const numbers = computed(() => {
   const c = chapter.value, n = c.counts
-  const note = (d) => (d == null ? '' : d === 0 ? t.value.same : d > 0 ? t.value.more1(d) : t.value.less(-d))
-  const cell = (key, label, value) => { const diff = difference(value, c); return { key, label, value, diff, bad: key === 'charged' && diff > 0, note: note(diff) } }
+  const note = (d) => (d == null ? '' : d === 0 ? t.value.same : d > 0 ? `+${d}` : `−${-d}`)
+  const cell = (key, label, value) => { const diff = difference(value, c); return { key, label, value, diff, bad: key === 'charged' && chargeGap(c) > 0, note: note(diff) } }
   return [
     cell('announced', t.value.announced, noNotices(c) ? null : n.announced),
     { ...cell('charged', t.value.chargedLabel, n.charged), add: n.charged == null },
-    { key: 'scanned', label: t.value.scanned, value: n.scanned, note: c.state === 'closed' ? t.value.inHouse : '' },
+    { key: 'scanned', label: t.value.scanned, value: n.scanned, note: '' },
   ]
 })
 const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))
@@ -383,8 +412,13 @@ const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))
 // ---- the checklist: opens on the list with something to do, then stays where the person is ----
 const seg = ref('missing')
 const lists = computed(() => (detail.value ? segments(detail.value.rows, chapter.value) : []))
-const shownRows = computed(() => lists.value.find((s) => s.key === seg.value)?.rows || [])
-watch(() => chapter.value?.key, (k) => { if (k) seg.value = firstSegment(lists.value) }, { immediate: true })
+const segRows = computed(() => lists.value.find((s) => s.key === seg.value)?.rows || [])
+const blankMode = computed(() => chapter.value?.mode === 'counts' && !noNotices(chapter.value))
+const blankRows = computed(() => (blankMode.value ? segRows.value.filter((r) => !r.scan && !r.tracking && r.status !== 'resolved') : []))
+const shownRows = computed(() => segRows.value.filter((r) => !blankRows.value.includes(r)))
+const showBlank = ref(false)
+const blankLabel = computed(() => `${t.value.blank(blankRows.value.length)}, ${t.value.range(dayText(blankRows.value[0].notice.received_at, lang.value), dayText(blankRows.value.at(-1).notice.received_at, lang.value))}`)
+watch(() => chapter.value?.key, (k) => { showBlank.value = false; if (k) seg.value = firstSegment(lists.value) }, { immediate: true })
 watch(lists, (l) => { if (l.length && !l.some((s) => s.key === seg.value)) seg.value = firstSegment(l) })
 const segColour = (s) => (!s.rows.length || seg.value !== s.key && s.key === 'done' ? '' : { missing: 'text-red-700', review: 'text-amber-800', unannounced: 'text-amber-800', done: 'text-green-700' }[s.key])
 const moveSeg = (d) => {
@@ -398,7 +432,16 @@ const chapterOf = (row) => details.value.get(row.chapter_key)?.chapter || index.
 
 // ---- search: what is loaded first; the other pickups are read only when asked -----------------
 const query = ref('')
-const searching = computed(() => searchReady(query.value))
+const searching = computed(() => canSearch.value && searchReady(query.value))
+const canSearch = computed(() => !loading.value && !failed.value && !!(index.value.chapters.length || chapter.value))
+const searchOpen = ref(false)
+const searchTucked = computed(() => canSearch.value && view.value === 'now' && !searchOpen.value && !query.value)
+const searchEl = ref(null)
+const searchInput = ref(null)
+const openSearch = async () => { searchOpen.value = true; await nextTick(); searchInput.value?.focus() }
+const closeSearch = () => { query.value = ''; searchOpen.value = false }
+// the results come right under the field, and the field stays above the phone's keyboard
+watch(searching, async (on) => { if (on) { await nextTick(); searchEl.value?.scrollIntoView({ block: 'nearest' }) } })
 const hits = computed(() => {
   const all = new Map()
   for (const d of details.value.values()) for (const r of d.rows) if (hasDigits(r, query.value)) all.set(r.id, r)
@@ -465,16 +508,19 @@ const undo = (id) => change(() => api(`/resolutions/${id}`, { method: 'DELETE' }
 
 const pickupOpen = ref(false)
 const editing = ref(null)
-const pickupAt = ref(null)
-const openPickup = (p = null, at = null) => { sheetError.value = ''; editing.value = p; pickupAt.value = at; pickupOpen.value = true }
+const pickupFor = ref(null) // the chapter whose scans it is about
+const suggested = ref(false)
+const openPickup = (p = null, target = null, guess = false) => { sheetError.value = ''; editing.value = p; pickupFor.value = target?.first_scan_at ? target : null; suggested.value = guess; pickupOpen.value = true }
+/** "+ Recolección": packages scanned today without a pickup are what it is about, hours later too. */
+const registerPickup = () => openPickup(null, awaitingPickup(index.value.chapters), true)
 /** "Agregar" under Cobrados: on the pickup that has no number yet, or a new one at the time these packages were scanned. */
 const addCharge = () => {
   const p = chapter.value.pickups.find((x) => x.charged_count == null)
-  openPickup(p || null, p ? null : chapter.value.first_scan_at)
+  openPickup(p || null, chapter.value)
 }
 const savePickup = (body) => {
   const p = editing.value
-  const fresh = !p && !pickupAt.value
+  const fresh = !p && (suggested.value || !pickupFor.value)
   change(() => (p ? api(`/pickups/${p.id}`, { method: 'PUT', body }) : api('/pickups', { method: 'POST', body })), () => {
     pickupOpen.value = false
     toast.show({ message: t.value.saved, type: 'success' })

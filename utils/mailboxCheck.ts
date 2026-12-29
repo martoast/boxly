@@ -8,17 +8,17 @@ import { WAREHOUSE_TZ, addDays, startOfWarehouseDay, warehouseDay } from './ware
 type Lang = 'es' | 'en'
 type Tone = 'red' | 'amber' | 'green' | 'gray'
 type RowStatus = 'matched' | 'probable' | 'missing' | 'unannounced' | 'late' | 'duplicate_notice' | 'unreadable_notice'
-  | 'unreadable_scan' | 'resolved' | 'recent' | 'waiting'
+  | 'unreadable_scan' | 'duplicate_scan' | 'resolved' | 'recent' | 'waiting'
 type Reason = 'found' | 'not_ours' | 'returned' | 'with_po_box' | 'lost' | 'duplicate' | 'other'
 type Pickup = { id: number, picked_up_at: string, charged_count: number | null, charged_amount_cents: number | null, note: string | null, source: string }
 type Counts = { announced: number, charged: number | null, scanned: number, matched: number, missing: number, unannounced: number,
-  probable: number, late: number, duplicate: number, unreadable: number, resolved: number }
+  probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number }
 type Chapter = { key: string, state: 'open' | 'to_scan' | 'closed', level: 'red' | 'amber' | 'ok' | 'pending' | 'no_data', mode: 'tracking' | 'counts',
   from: string | null, to: string | null, first_scan_at: string | null, last_scan_at: string | null, scanned_by: string | null, pickups: Pickup[], counts: Counts }
 type Row = { id: string, status: RowStatus, tracking: string | null, carrier: string | null, recipient_name: string | null, image_url: string | null,
   notice: { id: number, received_at: string, text: string | null } | null, scan: { id: number, created_at: string } | null, late_chapter: string | null,
   resolution: { id: number, reason: Reason, note: string | null, by: string | null, at: string } | null, chapter_key: string }
-type SegmentKey = 'missing' | 'review' | 'unannounced' | 'done' | 'waiting' | 'notices' | 'scans'
+type SegmentKey = 'missing' | 'review' | 'unannounced' | 'next' | 'done' | 'waiting' | 'notices' | 'scans'
 
 const isEs = (l: Lang) => l === 'es'
 const pk = (n: number, l: Lang) => `${n} ${isEs(l) ? (n === 1 ? 'paquete' : 'paquetes') : (n === 1 ? 'package' : 'packages')}`
@@ -59,15 +59,25 @@ export const chapterTime = (c: Pick<Chapter, 'pickups' | 'first_scan_at' | 'to' 
   return last?.picked_up_at ?? c.first_scan_at ?? c.to ?? c.from
 }
 
+/** Notices without numbers and no charge yet: nothing solid to compare with, so it is neither right nor wrong. */
+export const needsCharge = (c: Pick<Chapter, 'mode' | 'level' | 'state' | 'counts'> | null | undefined) =>
+  !!c && c.state === 'closed' && c.mode === 'counts' && c.level !== 'no_data' && c.counts.charged == null
+
 type Verdict = { tone: Tone, title: string, facts: string[] }
 export function verdict(c: Chapter, lang: Lang): Verdict {
   const es = isEs(lang)
   const n = c.counts
+  const over = chargeGap(c) // what a person explained is out of it
   const gap = n.charged == null ? 0 : n.charged - n.scanned
   if (c.state === 'open') {
     return { tone: 'gray', title: es ? 'Esperando la próxima recolección' : 'Waiting for the next pickup',
       facts: [n.announced ? (es ? `${pk(n.announced, lang)} ${n.announced === 1 ? 'avisado' : 'avisados'} desde la última.` : `${pk(n.announced, lang)} announced since the last one.`)
         : (es ? 'Todavía no avisan de ningún paquete.' : 'No packages announced yet.')] }
+  }
+  if (stillToScan(c) && n.scanned > 0) {
+    const of = !noNotices(c) && n.announced >= n.scanned ? n.announced : null
+    return { tone: 'gray', title: es ? 'Escaneando esta recolección' : 'Scanning this pickup',
+      facts: [es ? `Van ${n.scanned}${of ? ` de ${of} avisados` : ''}. El resultado sale al terminar.` : `${n.scanned}${of ? ` of ${of} announced` : ''} so far. The result shows when it is done.`] }
   }
   if (stillToScan(c)) {
     return { tone: 'gray', title: es ? 'Falta escanear esta recolección' : 'This pickup is not scanned yet',
@@ -78,14 +88,20 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
       facts: [es ? 'Esta recolección es anterior al primer aviso que tenemos.' : 'This pickup is older than the first notice we have.'] }
   }
 
+  if (needsCharge(c)) {
+    return { tone: 'gray', title: es ? 'Falta el conteo cobrado' : 'Charged count needed',
+      facts: [es ? 'Con el número del recibo sabemos si falta algún paquete.' : 'The number on the receipt tells us if a package is missing.'] }
+  }
+
+  // what is wrong with single packages is only named when nothing bigger is: the lists under it count each kind
   const facts: string[] = []
   const totals = totalsOnly(c)
   if (!totals && n.missing > 0) facts.push(es ? `${n.missing === 1 ? 'Falta' : 'Faltan'} ${pk(n.missing, lang)}` : `${pk(n.missing, lang)} missing`)
   if (c.state === 'to_scan') facts.push(es ? 'No se ha escaneado ningún paquete' : 'No package has been scanned')
-  if (gap > 0) facts.push(es ? `Cobraron ${gap} más de los que escaneamos` : `Charged for ${gap} more than we scanned`)
-  if (!totals && n.probable > 0) facts.push(es ? `${pk(n.probable, lang)} por confirmar` : `${pk(n.probable, lang)} to confirm`)
-  if (!totals && n.unannounced > 0) facts.push(es ? `${pk(n.unannounced, lang)} sin aviso` : `${pk(n.unannounced, lang)} not announced`)
-  if (!totals && n.unreadable > 0) facts.push(es ? `${pk(n.unreadable, lang)} sin número de rastreo` : `${pk(n.unreadable, lang)} without a tracking number`)
+  if (over > 0) facts.push(es ? `Cobraron ${over} más de los que escaneamos` : `Charged for ${over} more than we scanned`)
+  const review = n.probable + n.unreadable // the "Por revisar" list
+  if (!totals && !facts.length && review > 0) facts.push(es ? `${pk(review, lang)} por revisar` : `${pk(review, lang)} to check`)
+  if (!totals && !facts.length && n.unannounced > 0) facts.push(es ? `${pk(n.unannounced, lang)} sin aviso` : `${pk(n.unannounced, lang)} not announced`)
   if (gap < 0) facts.push(es ? `Cobraron ${-gap} menos de los que escaneamos` : `Charged for ${-gap} fewer than we scanned`)
   if (c.level === 'ok') {
     // late, repeated, settled or maybe-next packages: the totals differ and nothing is wrong
@@ -94,6 +110,7 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
   if (n.announced !== n.scanned && !noNotices(c) && (totals || !facts.length)) {
     const d = n.announced - n.scanned
     facts.push(es ? `Avisaron de ${Math.abs(d)} ${d > 0 ? 'más' : 'menos'} de los que escaneamos` : `Announced ${Math.abs(d)} ${d > 0 ? 'more' : 'fewer'} than we scanned`)
+    if (totals && gap === 0 && n.charged != null) facts.push(es ? 'Lo cobrado sí es igual a lo escaneado.' : 'The charge does equal what we scanned.')
   }
 
   const [title, ...rest] = facts
@@ -115,7 +132,8 @@ export function difference(value: number | null, c: Chapter): number | null {
 // ---- the checklist ----------------------------------------------------------------------------
 
 export function segmentOf(row: Row, c: Chapter | null): SegmentKey {
-  if (c && (c.state === 'open' || stillToScan(c)) && !['resolved', 'late', 'duplicate_notice'].includes(row.status)) return 'waiting'
+  if (c && (c.state === 'open' || stillToScan(c)) && !row.scan && !['resolved', 'late', 'duplicate_notice'].includes(row.status)) return 'waiting'
+  if (c && stillToScan(c)) return 'done' // still scanning: what is scanned is not judged yet
   if (c && totalsOnly(c)) {
     if (row.status === 'probable') return 'review'
     return row.scan ? 'scans' : 'notices'
@@ -123,23 +141,23 @@ export function segmentOf(row: Row, c: Chapter | null): SegmentKey {
   switch (row.status) {
     case 'missing': return 'missing'
     case 'unannounced': return 'unannounced'
-    case 'probable': case 'unreadable_notice': case 'unreadable_scan': case 'recent': return 'review'
+    case 'probable': case 'unreadable_notice': case 'unreadable_scan': return 'review'
+    case 'recent': return 'next' // maybe in the next pickup: nothing to answer yet
     case 'waiting': return 'waiting'
     default: return 'done'
   }
 }
 
-const later = (r: Row) => (r.status === 'recent' ? 1 : 0) // "maybe in the next pickup" can wait: under what needs an answer
 const rowTime = (r: Row) => Date.parse(r.notice?.received_at || r.scan?.created_at || '') || 0
 type Segment = { key: SegmentKey, rows: Row[] }
 /** The lists to show, in reading order. The three everybody knows are always there; the others only when they hold something. */
 export function segments(rows: Row[], c: Chapter): Segment[] {
   const by = new Map<SegmentKey, Row[]>()
   for (const r of rows) { const k = segmentOf(r, c); by.set(k, [...(by.get(k) || []), r]) }
-  const always: SegmentKey[] = c.state === 'open' || stillToScan(c) ? ['waiting'] : totalsOnly(c) ? ['notices', 'scans'] : ['missing', 'unannounced', 'done']
-  const order: SegmentKey[] = ['missing', 'waiting', 'review', 'unannounced', 'notices', 'scans', 'done']
+  const always: SegmentKey[] = c.state === 'open' || stillToScan(c) ? ['waiting'] : totalsOnly(c) ? ['scans', 'notices'] : ['missing', 'unannounced', 'done']
+  const order: SegmentKey[] = ['missing', 'waiting', 'review', 'unannounced', 'scans', 'notices', 'next', 'done']
   return order.filter((k) => always.includes(k) || by.has(k))
-    .map((key) => ({ key, rows: (by.get(key) || []).sort((a, b) => later(a) - later(b) || rowTime(a) - rowTime(b) || a.id.localeCompare(b.id)) }))
+    .map((key) => ({ key, rows: (by.get(key) || []).sort((a, b) => rowTime(a) - rowTime(b) || a.id.localeCompare(b.id)) }))
 }
 /** The list to open on: the first one with something to do, else the finished ones. */
 export function firstSegment(list: Segment[]): SegmentKey {
@@ -150,7 +168,7 @@ export function firstSegment(list: Segment[]): SegmentKey {
 export function segmentLabel(k: SegmentKey, lang: Lang, c: Chapter | null = null): string {
   if (k === 'waiting' && c && c.state !== 'open') return isEs(lang) ? 'Por escanear' : 'To scan'
   const L: Record<SegmentKey, [string, string]> = { missing: ['Faltan', 'Missing'], review: ['Por revisar', 'To check'], unannounced: ['Sin aviso', 'No notice'],
-    done: ['Listos', 'Done'], waiting: ['Por recoger', 'To pick up'], notices: ['Avisos', 'Notices'], scans: ['Escaneados', 'Scanned'] }
+    next: ['Próxima', 'Next'], done: ['Listos', 'Done'], waiting: ['Por recoger', 'To pick up'], notices: ['Avisos', 'Notices'], scans: ['Escaneados', 'Scanned'] }
   return L[k][isEs(lang) ? 0 : 1]
 }
 
@@ -161,7 +179,7 @@ export function rowStatus(row: Row, lang: Lang, c: Chapter | null = null): { ton
   if (c && (c.state === 'open' || stillToScan(c)) && (row.status === 'waiting' || row.status === 'missing')) {
     return { tone: 'gray', text: c.state === 'open' ? (es ? 'Por recoger' : 'To pick up') : (es ? 'Por escanear' : 'To scan') }
   }
-  if (totalsOnly(c) && !['probable', 'matched', 'late', 'duplicate_notice'].includes(row.status)) {
+  if ((totalsOnly(c) || stillToScan(c)) && !['probable', 'matched', 'late', 'duplicate_notice', 'duplicate_scan'].includes(row.status)) {
     return { tone: 'gray', text: row.scan ? (es ? 'Escaneado' : 'Scanned') : row.tracking ? (es ? 'Avisado' : 'Announced') : (es ? 'Aviso sin número' : 'Notice, no number') }
   }
   switch (row.status) {
@@ -174,6 +192,7 @@ export function rowStatus(row: Row, lang: Lang, c: Chapter | null = null): { ton
     case 'waiting': return { tone: 'gray', text: es ? 'Por recoger' : 'To pick up' }
     case 'late': return { tone: 'green', text: es ? 'Llegó después' : 'Arrived later' }
     case 'duplicate_notice': return { tone: 'green', text: es ? 'Aviso repetido' : 'Repeated notice' }
+    case 'duplicate_scan': return { tone: 'green', text: es ? 'Foto repetida' : 'Repeated photo' }
     default: return { tone: 'green', text: es ? 'Listo' : 'Done' }
   }
 }
@@ -181,7 +200,7 @@ export function rowStatus(row: Row, lang: Lang, c: Chapter | null = null): { ton
 /** One line that says what the status means, for the row's sheet. */
 export function rowHelp(row: Row, lang: Lang, c: Chapter | null = null): string {
   const es = isEs(lang)
-  if (totalsOnly(c) && !['probable', 'late', 'duplicate_notice'].includes(row.status)) return ''
+  if ((totalsOnly(c) || stillToScan(c)) && !['probable', 'late', 'duplicate_notice', 'duplicate_scan'].includes(row.status)) return ''
   switch (row.status) {
     case 'missing': return stillToScan(c) ? '' : es ? 'El buzón avisó que lo recibió, pero no lo hemos escaneado.' : 'The PO box said it received it, but we have not scanned it.'
     case 'unannounced': return es ? 'Lo escaneamos, pero el buzón nunca avisó.' : 'We scanned it, but the PO box never announced it.'
@@ -190,6 +209,7 @@ export function rowHelp(row: Row, lang: Lang, c: Chapter | null = null): string 
     case 'unreadable_scan': return es ? 'No se leyó el número de la etiqueta. Corrígelo en Escaneo de etiquetas.' : 'The label number was not read. Fix it in Label scans.'
     case 'recent': return es ? 'Avisaron poco antes de la recolección: puede venir en la próxima.' : 'Announced just before the pickup: it may come in the next one.'
     case 'late': return es ? 'No venía en esta recolección, pero ya se escaneó en otra.' : 'It was not in this pickup, but it was scanned in another one.'
+    case 'duplicate_scan': return es ? 'Es otra foto de un paquete ya escaneado: cuenta una sola vez.' : 'It is another photo of a package already scanned: it counts once.'
     case 'duplicate_notice': return es ? 'El buzón avisó dos veces del mismo número.' : 'The PO box announced the same number twice.'
     default: return ''
   }
@@ -214,6 +234,7 @@ export function reasonLabel(reason: Reason, row: Pick<Row, 'scan' | 'notice'>, l
 /** The reasons that make sense for a row, the likeliest first. Empty: there is nothing to settle. */
 export function reasonsFor(row: Row, c: Chapter | null = null): Reason[] {
   if (c && (c.state === 'open' || stillToScan(c) || c.level === 'no_data')) return []
+  if (totalsOnly(c) && !row.tracking) return [] // nobody can say what happened to a package without a number
   // totals only: a settled row still explains one package of the difference
   if (row.status === 'waiting') return row.scan ? ['found', 'not_ours', 'duplicate', 'returned', 'other'] : ['found', 'with_po_box', 'returned', 'not_ours', 'duplicate', 'lost', 'other']
   switch (row.status) {
@@ -245,6 +266,18 @@ export function whenText(iso: string | null | undefined, l: Lang, now = new Date
   return `${d}, ${timeText(iso, l)}`
 }
 
+/** Like whenText, without the hour once it is older than yesterday. */
+export function shortWhen(iso: string | null | undefined, l: Lang, now = new Date()): string {
+  return iso && warehouseDay(new Date(iso)) < addDays(warehouseDay(now), -1) ? dayText(iso, l) : whenText(iso, l, now)
+}
+/** The day of each pickup, with the hour when two of them share it. */
+export function pickupDays(chapters: Chapter[], l: Lang, weekday = false): Map<string, string> {
+  const list = chapters.map((c) => ({ key: c.key, at: chapterTime(c) })).filter((x): x is { key: string, at: string } => !!x.at)
+  const perDay = new Map<string, number>()
+  for (const x of list) { const d = warehouseDay(new Date(x.at)); perDay.set(d, (perDay.get(d) || 0) + 1) }
+  return new Map(list.map((x) => [x.key, dayText(x.at, l, weekday) + (perDay.get(warehouseDay(new Date(x.at)))! > 1 ? `, ${timeText(x.at, l)}` : '')]))
+}
+
 /** UTC instant ↔ the value of a datetime-local field that shows San Diego time. */
 export function toLocalField(iso: string | Date): string {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: WAREHOUSE_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -263,6 +296,32 @@ export function fromLocalField(value: string): string | null {
 
 /** The PO box has gone quiet: 3 days without a notice usually means the notices stopped arriving, not the packages. */
 export const noticesStale = (iso: string | null | undefined, now = Date.now()) => !!iso && now - Date.parse(iso) > 3 * 86_400_000
+
+// ---- a pickup finds its scans -----------------------------------------------------------------
+
+const H = 3_600_000
+/** The scans a pickup saved at `at` would join: the API's rule, the first session from 3 h before it to 24 h after. */
+export function joinedBy(at: string | null, chapters: Chapter[]): Chapter | null {
+  const t = Date.parse(at || '')
+  return chapters.filter((c) => c.first_scan_at && Date.parse(c.first_scan_at) >= t - 3 * H && Date.parse(c.first_scan_at) <= t + 24 * H)
+    .sort((a, b) => Date.parse(a.first_scan_at!) - Date.parse(b.first_scan_at!))[0] || null
+}
+/** Scanned today and nobody registered the pickup: "+ Recolección" is about these, whatever time it is now. */
+export function awaitingPickup(chapters: Chapter[], now = new Date()): Chapter | null {
+  const c = chapters[0]
+  return c?.first_scan_at && !c.pickups.length && warehouseDay(new Date(c.first_scan_at)) === warehouseDay(now) ? c : null
+}
+
+// ---- everything still open --------------------------------------------------------------------
+
+type Index = { chapters: Chapter[], unresolved?: { missing?: number, unannounced?: number, probable?: number, charged_gap?: number } }
+/** Charged and not scanned, and nobody has said why (the API takes out what a person explained). */
+export const chargeGap = (c: Chapter) => (c.level === 'pending' || c.counts.charged == null ? 0 : c.counts.charged_gap ?? Math.max(0, c.counts.charged - c.counts.scanned))
+/** Packages with something to do. An API that does not count the probable ones yet: the loaded pickups do. */
+export function openCount(i: Index | null | undefined): number {
+  const u = i?.unresolved || {}
+  return (u.missing || 0) + (u.unannounced || 0) + (u.probable ?? (i?.chapters || []).reduce((a, c) => a + c.counts.probable, 0))
+}
 
 // ---- the message for the PO box ---------------------------------------------------------------
 
