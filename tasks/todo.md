@@ -28,3 +28,12 @@
 - BoxEstimator.vue: text box (16 px, no iOS zoom) + example chips → filling box → editable lines (− / + / ×) → "O elige de la
   lista" opens the 14 tiles (Conductor). On phones the box scrolls into view after an answer. Freight → WhatsApp link.
 - pages/caja.vue: boxly.mx/caja, the estimator alone with share title/description for WhatsApp / Facebook.
+
+# Box photos: "Volver a tomar" (Alex 2026-12-29)
+## Plan
+- [x] Queue: `replaces` travels with the photo (no signal, reload); the old photo stays until the API has the new one
+- [x] Viewer: first action, one shot, "Usar esta" / "Otra vez", "Foto cambiada, Deshacer"; gallery too
+- [x] Order page: "Fotos anteriores" with who and when; day list says "Agregar o cambiar fotos"
+### Review
+- BoxPhotoCamera has a retake mode (`replaces`), opened by BoxPhotoViewer. The API decides (photo.retake: replaced, or why not) and one restore undoes both.
+- Tests: npm run test:box-photos.

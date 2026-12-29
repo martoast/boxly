@@ -10,8 +10,8 @@ export type Lang = 'es' | 'en'
 export type Hold = { id: number | string, box_number: number | null, reason: string, note: string | null, photo_ids: (number | string)[], by: string | null, created_at: string | null, resolved_at: string | null, resolved_by: string | null, resolution: string | null, resolution_note: string | null, waiting?: boolean }
 export type DayBox = { number: number, label: string | null, ref?: string | null, box_id?: number | null, photos: number, visible: number, thumb: string | null, told_at: string | null }
 export type DayOrder = { order_id: number, order_number: string, customer: string, boxes: DayBox[], unassigned: number, unassigned_thumb?: string | null, needs_check: number, holds: Hold[], last_photo_at: string | null, notify_at: string | null, blocked: boolean, customer_visible: boolean, cancelled: boolean, gone: boolean, partial?: boolean, total?: number, date?: string | null }
-export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string }
-export type Waiting = { id: string, order_id: number, box_number: number | null, state: string, thumb: string | null, removed?: boolean, at: number }
+export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string, client_id?: string, changing?: boolean, replaced?: { photo: number, by: string | null, at: string } | null, retake?: { of: number | null, done: boolean, kept: string | null } | null }
+export type Waiting = { id: string, replaces?: number | string | null, order_id: number, box_number: number | null, state: string, thumb: string | null, removed?: boolean, at: number }
 export type WaitingHold = { id: string, order_id: number, box_number: number | null, reason: string, note: string | null, at: number, user_name?: string | null, photos: { id: string | null, photo_id: number | null }[] }
 export type BoxRow = { key: string, number: number | null, label: string | null, photos: number, waiting: number, refused: number, done: boolean, thumb: string | null, hold: Hold | null }
 
@@ -249,12 +249,20 @@ export function photoGroups(res: any, waiting: Waiting[] = [], orderId = 0): Gro
   const boxes: Group[] = list(res?.boxes).map((b: any) => ({ number: Number(b.number), label: b.label || null, photos: list(b.photos) })).sort((a, b) => a.number! - b.number!)
   const mine = waiting.filter((w) => w.order_id === orderId && !w.removed)
   const asPhoto = (w: Waiting): Photo => ({ id: w.id, url: w.thumb, thumb_url: w.thumb, taken_at: (w as any).taken_at || new Date(w.at).toISOString(), created_at: null, by: (w as any).user_name || null, note: null, local: true, state: w.state })
-  const groups = boxes.map((g) => ({ ...g, photos: [...g.photos, ...mine.filter((w) => w.box_number === g.number).map(asPhoto)] }))
+  // one taken again goes next to the old one, which stays (`changing`) until the API has the new one
+  const withMine = (photos: Photo[], here: Waiting[]) => here.reduce((all, w) => {
+    const i = w.replaces ? all.findIndex((p) => p.id === w.replaces || p.client_id === w.replaces) : -1
+    return i < 0 ? [...all, asPhoto(w)] : [...all.slice(0, i), { ...all[i], changing: w.state !== 'refused' }, asPhoto(w), ...all.slice(i + 1)]
+  }, photos)
+  const groups = boxes.map((g) => ({ ...g, photos: withMine(g.photos, mine.filter((w) => w.box_number === g.number)) }))
   // to be checked first: those nobody has put in the right box yet
-  const loose = [...list(res?.unassigned), ...mine.filter((w) => w.box_number == null || !boxes.some((b) => b.number === w.box_number)).map(asPhoto)]
+  const loose = withMine(list(res?.unassigned), mine.filter((w) => w.box_number == null || !boxes.some((b) => b.number === w.box_number)))
   if (loose.length || !boxes.length) groups.push({ number: null, label: null, photos: loose })
   return groups
 }
+
+/** "Fotos anteriores": the ones that were taken again, with the box each is in now. */
+export const replacedPhotos = (res: any): (Photo & { box_number: number | null })[] => list(res?.replaced).map((p) => ({ ...p, box_number: list(res?.boxes).some((b) => Number(b.number) === p.box_number) ? p.box_number : null }))
 
 /** The order page's answer with a photo the API just saved, so it never blinks out between "on this phone" and the next read. */
 export function withSent(res: any, photo: any, orderId: number): any {
@@ -262,7 +270,10 @@ export function withSent(res: any, photo: any, orderId: number): any {
   const boxes = list(res.boxes)
   if ([...boxes.flatMap((b) => list(b.photos)), ...list(res.unassigned)].some((p) => p.id === photo.id)) return res
   const at = boxes.findIndex((b) => Number(b.number) === photo.box_number)
-  return at < 0 ? { ...res, unassigned: [...list(res.unassigned), photo] } : { ...res, boxes: boxes.map((b, i) => (i === at ? { ...b, photos: [...list(b.photos), photo] } : b)) }
+  // taken again: in the place of the old one
+  const old = photo.retake?.done ? photo.retake.of : null
+  const put = (photos: any[], here: boolean) => (here && !photos.some((p) => p.id === old) ? [...photos, photo] : photos.flatMap((p) => (p.id !== old ? [p] : here ? [photo] : [])))
+  return { ...res, unassigned: put(list(res.unassigned), at < 0), boxes: boxes.map((b, i) => ({ ...b, photos: put(list(b.photos), i === at) })) }
 }
 
 /** The customer's page: only boxes that have photos for them. The API leaves out hidden, unassigned and unchecked ones; this never shows them either. */

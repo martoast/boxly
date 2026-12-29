@@ -39,6 +39,9 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
         if (p.box_number != null && p.box_ref) f.append('box_ref', p.box_ref)
         // it is the proof of a "no se puede enviar" still on this phone: the customer must not see it in between
         if (queue!.holds().some((h) => h.photos.some((x) => x.id === p.id))) f.append('for_hold', '1')
+        // taken again: the API changes the old one for it. Not when a "no se puede enviar" that names the old one is still on this phone
+        const old = p.replaces && queue!.idOf(p.replaces)
+        if (old && !queue!.holds().some((h) => h.photos.some((x) => x.photo_id === old))) f.append('replaces', String(old))
         f.append('client_id', p.id)
         if (p.taken_at) f.append('taken_at', p.taken_at)
         f.append('source', p.source)
@@ -47,7 +50,7 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
         return call(`/orders/${p.order_id}/box-photos`, { method: 'POST', body: f, timeout: 180_000, retry: 0 })
       },
       move: (id, p) => call(`/box-photos/${id}`, { method: 'PATCH', body: target(p), timeout: 30_000, retry: 0 }),
-      remove: (id) => call(`/box-photos/${id}`, { method: 'DELETE', timeout: 30_000, retry: 0 }),
+      remove: (id, p) => (p.replaced ? call(`/box-photos/${p.replaced}/restore`, { method: 'POST', timeout: 30_000, retry: 0 }) : call(`/box-photos/${id}`, { method: 'DELETE', timeout: 30_000, retry: 0 })),
       hold: (h) => call(`/orders/${h.order_id}/box-photos/holds`, {
         method: 'POST', timeout: 30_000, retry: 0,
         body: { client_id: h.id, box_number: h.box_number, reason: h.reason, note: h.note, photo_ids: h.photos.map((p) => p.photo_id), ...(h.user_name && h.user_id !== user.value?.id ? { by_name: h.user_name } : {}) },
@@ -86,11 +89,12 @@ export const useBoxPhotoQueue = () => {
     start: () => { ready() },
     /** Only if an earlier visit left photos on this phone. */
     resume: () => { try { if (localStorage.getItem(FLAG)) ready() } catch {} },
-    add(to: Target, photo: ReadyPhoto, source: 'app' | 'admin') {
+    /** `replaces`: the photo it was taken again instead of, the API's number or its id on this phone. */
+    add(to: Target, photo: ReadyPhoto, source: 'app' | 'admin', replaces: number | string | null = null) {
       try { void navigator.storage?.persist?.() } catch {} // ask the phone not to clear it when space runs low
       return ready().add({
         id: newId(), order_id: to.order_id, order_number: to.order_number, customer: to.customer, box_number: to.box_number, box_label: to.box_label || null, box_ref: to.box_ref || null,
-        taken_at: photo.taken_at, source, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, mime: photo.mime, size: photo.bytes.byteLength, thumb: photo.thumb, at: Date.now(),
+        taken_at: photo.taken_at, source, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, mime: photo.mime, size: photo.bytes.byteLength, thumb: photo.thumb, at: Date.now(), replaces,
       }, { file: photo.bytes, ...(photo.preview ? { preview: photo.preview } : {}) })
     },
     /** "No se puede enviar". `photoIds`: numbers the API gave, or ids of photos still on this phone. */

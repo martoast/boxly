@@ -19,10 +19,12 @@
       <BoxPhotoStrip v-else ref="strip" v-model:at="at" :photos="photos" :name="boxTitle(number, total, lang)" :lang="lang" :local="local" :renew="read" />
 
       <footer class="mx-auto w-full max-w-xl px-4 pt-3">
-        <div v-if="note" class="mb-3 flex min-h-[48px] items-center justify-between gap-3 rounded-xl bg-white pl-4 pr-2 text-[15px] font-semibold text-gray-900" role="status"><span class="py-2">{{ note.text }}</span><button v-if="note.undo" type="button" :disabled="saving" class="h-11 shrink-0 px-3 font-bold text-primary-600" @click="note.undo()">{{ t.undo }}</button></div>
+        <div v-if="note" class="mb-3 flex min-h-[48px] items-center justify-between gap-3 rounded-xl bg-white pl-4 pr-2 text-[15px] font-semibold text-gray-900" role="status"><span class="py-2">{{ noteText }}</span><button v-if="note.undo" type="button" :disabled="saving" class="h-11 shrink-0 px-3 font-bold text-primary-600" @click="note.undo()">{{ t.undo }}</button></div>
         <template v-if="photo">
           <p class="min-h-[24px] text-[15px] leading-snug"><b class="font-semibold">{{ photo.taken_at ? t.takenAt : t.savedAt }} {{ photoTime(photo, lang) || t.noTime }}</b>{{ photo.by ? ` ${t.by} ${photo.by}` : '' }}</p>
           <p v-if="photo.local" class="text-sm font-semibold text-amber-300">{{ photo.state === 'refused' ? t.notSaved : t.stillHere }}</p>
+          <p v-if="photo.changing" class="text-sm font-semibold text-amber-300">{{ t.changing }}</p>
+          <p v-if="past && photo.replaced" class="text-sm font-semibold text-amber-300">{{ t.changedBy(photo.replaced.by, clock(photo.replaced.at, lang)) }}</p>
           <p v-if="photo.needs_check" class="text-sm font-semibold text-amber-300">{{ t.checkBox(photo.was_box) }}</p>
           <p v-if="tags" class="flex items-center gap-1.5 text-sm font-semibold text-white/80"><EyeSlashIcon v-if="photo.hidden" class="h-4 w-4" aria-hidden="true" /><StarIcon v-else class="h-4 w-4 text-yellow-300" aria-hidden="true" />{{ tags }}</p>
           <p v-if="photo.note" class="break-words text-sm text-white/80">{{ photo.note }}</p>
@@ -30,13 +32,15 @@
             <p class="text-[15px]">{{ t.sureDelete }}</p>
             <div class="mt-2 grid grid-cols-2 gap-2"><button type="button" class="h-14 rounded-2xl bg-red-600 text-base font-bold" @click="remove">{{ t.del }}</button><button type="button" class="h-14 rounded-2xl bg-white/15 text-base font-bold" @click="asking = false">{{ t.keepShot }}</button></div>
           </div>
-          <div v-else class="mt-3 grid auto-cols-fr grid-flow-col gap-2 text-[13px] font-semibold min-[380px]:text-sm">
+          <button v-if="!asking && canRetake" type="button" :disabled="saving" class="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white text-base font-bold text-gray-900 hover:bg-gray-100 disabled:opacity-50" @click="retaking = photo"><CameraIcon class="h-6 w-6" aria-hidden="true" />{{ t.retake }}</button>
+          <div v-if="!asking && !past" class="mt-2 grid auto-cols-fr grid-flow-col gap-2 text-[13px] font-semibold min-[380px]:text-sm">
             <button v-for="a in actions" :key="a.label" type="button" :disabled="saving" class="flex h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-white/10 px-1 text-center leading-tight hover:bg-white/20 disabled:opacity-50" @click="a.go"><component :is="a.icon" class="h-6 w-6" aria-hidden="true" />{{ a.label }}</button>
           </div>
         </template>
       </footer>
     </div>
   </Teleport>
+  <BoxPhotoCamera v-if="retaking" :order="whole" :number="number" :replaces="retaking" :proof="proof" :lang="lang" :ns="ns" :source="source" @close="retaking = null; root?.focus()" @retaken="retaken" />
   <BoxPhotoMoveSheet :open="moving" :order="whole" :number="number" :lang="lang" :ns="ns" :saving="saving" :error="error" @close="moving = false" @move="move" />
   <MailboxSheet :open="more" :title="t.more" :close-label="t.close" @close="more = false">
     <button v-for="a in extra" :key="a.label" type="button" class="mt-2 flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-gray-200 px-4 py-2 text-left text-base font-semibold hover:bg-gray-50" :class="a.red ? 'text-red-700' : 'text-gray-900'" @click="more = false; a.go()"><component :is="a.icon" class="h-6 w-6 shrink-0" aria-hidden="true" />{{ a.label }}</button>
@@ -46,13 +50,14 @@
 </template>
 
 <script setup>
-import { ArrowsRightLeftIcon, EllipsisHorizontalIcon, EyeIcon, EyeSlashIcon, FlagIcon, ShareIcon, StarIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowsRightLeftIcon, CameraIcon, EllipsisHorizontalIcon, EyeIcon, EyeSlashIcon, FlagIcon, ShareIcon, StarIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BoxPhotoStrip from '~/components/BoxPhotoStrip.vue'
+import BoxPhotoCamera from '~/components/admin/BoxPhotoCamera.vue'
 import BoxPhotoHoldSheet from '~/components/admin/BoxPhotoHoldSheet.vue'
 import MailboxSheet from '~/components/admin/MailboxSheet.vue'
 import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoShareSheet from '~/components/admin/BoxPhotoShareSheet.vue'
-import { boxTitle, boxTotal, errorText, openHolds, photoGroups, photoTime, readDetail, reasonText, withHolds, withSent } from '~/utils/boxPhotos'
+import { boxTitle, boxTotal, clock, errorText, openHolds, photoGroups, photoTime, readDetail, reasonText, replacedPhotos, withHolds, withSent } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 
 const props = defineProps({
@@ -60,6 +65,8 @@ const props = defineProps({
   number: { type: Number, default: null },
   start: { type: [Number, String], default: null }, // the photo that was tapped; else the newest
   detail: { type: Object, default: null }, // the order page already has them
+  past: Boolean, // the ones that were taken again: only to look at
+  source: { type: String, default: 'app' },
   ns: { type: String, required: true },
   lang: { type: String, required: true },
 })
@@ -76,12 +83,14 @@ const failed = ref('')
 // no signal: what is on this phone can still be seen, moved and deleted, with the boxes the list knew
 const partial = ref(false)
 const total = computed(() => boxTotal(whole.value))
-const group = computed(() => (detail.value ? photoGroups(detail.value, queue.waiting.value, props.order.order_id).find((g) => g.number === props.number) : null))
+const group = computed(() => (props.past ? { number: props.number, label: null, photos: replacedPhotos(detail.value).filter((p) => p.box_number === props.number) } : detail.value ? photoGroups(detail.value, queue.waiting.value, props.order.order_id).find((g) => g.number === props.number) : null))
 const photos = computed(() => group.value?.photos || [])
 const at = ref(0)
 const photo = computed(() => photos.value[at.value] || null)
 watch(() => photos.value.length, (n) => { if (at.value >= n) at.value = Math.max(0, n - 1); asking.value = false })
-watch(at, () => { asking.value = false; if (!saving.value) note.value = null })
+watch(at, () => { asking.value = false; if (!saving.value && !(note.value?.on && queue.idOf(note.value.on) === queue.idOf(photo.value?.id))) note.value = null })
+let looking = null // the photo on screen, until the next one is
+watch(photo, (p) => { looking = p?.id ?? null }, { flush: 'post' })
 /** The open mark this photo belongs to: named in it, or the box's own when it names none. */
 const held = computed(() => {
   if (!detail.value || !photo.value) return null
@@ -102,9 +111,16 @@ const load = async () => {
   } finally { loading.value = false }
 }
 watch(queue.online, (on) => { if (on && (partial.value || failed.value)) load() })
-const off = [queue.onSent((p) => { detail.value = withSent(detail.value, p, props.order.order_id) }), queue.onHold(() => { read().catch(() => {}) })]
+const off = [queue.onSent((p, sent) => {
+  const here = looking === sent.id
+  detail.value = withSent(detail.value, p, props.order.order_id)
+  if (here) show(p.id)
+  if (note.value?.on === sent.id) note.value.text = t.value.retakeKept[p.retake?.kept] || t.value.retaken
+  if (sent.replaces) read().catch(() => {})
+}), queue.onHold(() => { read().catch(() => {}) })]
 const root = ref(null)
 const strip = ref(null)
+const show = (id) => { const i = photos.value.findIndex((p) => p.id === id); if (i >= 0) { at.value = i; nextTick(() => strip.value?.go(0, 'instant')) } }
 const showStart = () => { const i = photos.value.findIndex((p) => p.id === props.start); at.value = i >= 0 ? i : Math.max(0, photos.value.length - 1) }
 
 // photos still on the phone: their own file, not the small picture
@@ -114,7 +130,7 @@ watch(photos, async (list) => { for (const p of list) if (p.local && !local[p.id
 // ---- what can be done with it ----
 const saving = ref(false)
 const error = ref('')
-const note = ref(null) // { text, undo }
+const note = ref(null) // { text, undo, on: the new photo it is about }
 const moving = ref(false)
 const sharing = ref(false)
 const more = ref(false)
@@ -153,6 +169,34 @@ const set = (id, body) => call(id, 'PATCH', '', body)
 const hide = (hidden) => {
   const p = photo.value
   return change(() => set(p.id, { hidden }), { text: hidden ? t.value.hiddenSaid : t.value.shownSaid, undo: () => change(() => set(p.id, { hidden: !hidden }), { text: hidden ? t.value.shownSaid : t.value.hiddenSaid }) })
+}
+
+// ---- taken again: the old one stays until the API has the new one ----
+const retaking = ref(null)
+const canRetake = computed(() => !props.past && !props.order.gone && !photo.value.changing)
+/** A review is, or was, about this photo: it is evidence, so the new one is only added. */
+const proof = computed(() => !!detail.value && !!photo.value && withHolds(readDetail(detail.value), queue.holds.value).holds.some((h) => h.photo_ids.includes(photo.value.id)))
+const noteText = computed(() => {
+  const p = note.value.on && queue.waiting.value.find((x) => x.id === note.value.on)
+  return !p ? note.value.text : p.state === 'refused' ? p.error : queue.summary.value?.stuck ? t.value.retakeWaits : t.value.retaking
+})
+const retaken = (id) => {
+  const old = retaking.value.id
+  retaking.value = null
+  note.value = { on: id, text: t.value.retaken, undo: () => undoRetake(id, old) }
+  show(queue.idOf(id))
+  root.value?.focus()
+}
+const undoRetake = async (id, old) => {
+  await change(async () => {
+    const n = queue.idOf(id)
+    if (typeof n !== 'number') return queue.remove(id) // still here, or on its way: the queue undoes it
+    const find = () => photos.value.find((p) => p.id === n)
+    if (!find()) await read()
+    const was = find()?.retake
+    return was?.done ? call(was.of, 'POST', '/restore') : call(n, 'DELETE')
+  }, { text: t.value.retakeUndone })
+  show(queue.idOf(old))
 }
 const makeMain = () => { const p = photo.value; return change(() => set(p.id, { main: true }), { text: t.value.mainSaid }) }
 const remove = () => {

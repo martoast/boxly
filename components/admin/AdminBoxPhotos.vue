@@ -67,7 +67,7 @@
     </div>
 
     <BoxPhotoCamera v-if="camera" :order="live(camera.order)" :number="camera.number" :files="camera.files" :lang="lang" :ns="ns" source="app" @update:number="camera = { ...camera, number: $event, files: null }" @close="camera = null" @no-camera="native = true" @removed="load(true)" />
-    <BoxPhotoViewer v-if="viewer" :order="live(viewer.order)" :number="viewer.number" :lang="lang" :ns="ns" @close="viewer = null" @changed="load(true)" />
+    <BoxPhotoViewer v-if="viewer" :order="live(viewer.order)" :number="viewer.number" :lang="lang" :ns="ns" @close="viewer = null" @changed="fresh(viewer.order.order_id)" />
     <!-- a photo the API refused: which box is it, then? -->
     <BoxPhotoMoveSheet :open="!!choosing" :order="choosing ? orderOf(choosing) : null" :number="choosing?.box_number ?? null" :lang="lang" :ns="ns" @close="choosing = null" @move="rescue" />
   </section>
@@ -154,8 +154,14 @@ const pendingCount = computed(() => pendingNow.value.flatMap((o) => neededRows(o
 const count = computed(() => progress(orders.value, queue.waiting.value))
 const allSaved = computed(() => !count.value.missing && !count.value.onlyHere && !count.value.check)
 const card = (o) => ({ order: o, waiting: queue.waiting.value, lang: lang.value, stuck: !!queue.summary.value?.stuck, native: native.value, now: now.value, blocking: blocking.value === o.order_id })
+/** Read again, with this order's pictures as they are now: the same number of photos does not mean the same ones. */
+const fresh = (order_id) => {
+  for (const o of [...orders.value, ...pending.value, ...found.value]) if (o.order_id === order_id) for (const x of [o.unassigned_thumb, ...o.boxes.map((b) => b.thumb)]) if (x) broken.add(x)
+  return load(true)
+}
 const off = [
   queue.onSent((photo, p) => {
+    if (p.replaces) return fresh(p.order_id) // one for another: the count is the same, the picture is not
     const at = sentTo(photo, p)
     if (!at) return
     for (const l of [orders, pending, found]) l.value = countSent(l.value, at.order_id, at.box_number, photo.thumb_url || p.thumb)

@@ -36,12 +36,17 @@ const server = () => { const saved = new Map(), holds = new Map(); let id = 0; c
       if (saved.has(p.id)) return saved.get(p.id)
       if (p.box_number > s.boxes) throw http(422, `Esta orden tiene ${s.boxes} cajas.`)
       const photo = { id: ++id, order_id: p.order_id, box_number: p.box_number }
+      if (p.replaces) { // taken again: the old one leaves in the same moment
+        const old = saved.get(p.replaces) || [...saved.values()].find((x) => x.id === p.replaces)
+        photo.retake = { of: old?.id ?? null, done: !!old && !old.deleted }
+        if (photo.retake.done) old.deleted = true
+      }
       saved.set(p.id, photo)
       if (s.mode === 'lost') throw new Error('<no response>') // saved, and the answer never came
       return photo
     },
     async move(photoId, p) { s.calls.push(`move ${photoId} to ${p.box_number}`); if (s.mode === 'offline') throw new Error('<no response>'); const x = [...saved.values()].find((y) => y.id === photoId); x.box_number = p.box_number; x.order_id = p.order_id; return x },
-    async remove(photoId) { s.calls.push(`remove ${photoId}`); if (s.mode === 'offline') throw new Error('<no response>'); if (s.mode === 'keep') throw http(403); [...saved.values()].find((y) => y.id === photoId).deleted = true },
+    async remove(photoId, p) { if (p.replaced && s.mode === 'ok') { s.calls.push(`undo ${p.replaced}`); const old = [...saved.values()].find((y) => y.id === p.replaced); old.deleted = false; [...saved.values()].find((y) => y.id === photoId).deleted = true; return { photo: old } } s.calls.push(`remove ${photoId}`); if (s.mode === 'offline') throw new Error('<no response>'); if (s.mode === 'keep') throw http(403); [...saved.values()].find((y) => y.id === photoId).deleted = true },
   } }; return s }
 const clock = () => { let t = 1000, timers = []; return { now: () => t, setTimer: (fn, ms) => { const x = { fn, at: t + ms }; timers.push(x); return x }, clearTimer: (x) => { timers = timers.filter((y) => y !== x) },
   waits: () => timers.map((x) => x.at - t), async pass(ms) { t += ms; const due = timers.filter((x) => x.at <= t); timers = timers.filter((x) => x.at > t); due.forEach((x) => x.fn()); await settle() } } }
@@ -234,4 +239,40 @@ const mark = (id, photos, box_number = 1) => ({ id, order_id: 7, order_number: '
   const ph = phone(), sv = server(), ck = clock(); const q = page(ph, sv, ck); await q.add(shot('a'), bytes()); await settle(); assert.equal(q.idOf('a'), 1); assert.equal(q.idOf('b'), 'b')
   await q.addHold(mark('h', [{ id: 'a', photo_id: null }])); await settle(); assert.deepEqual(sv.holds.get('h').photos, [1])
   console.log('ok - a mark for a photo already sent')
+}
+
+const again = (id, replaces, box_number = 1) => ({ ...shot(id, box_number), replaces })
+{ // taken again without signal, and the page reloaded: the old one stays until the new one is saved, then one leaves for the other
+  const ph = phone(), sv = server(), ck = clock(); const q1 = page(ph, sv, ck); await q1.add(shot('old'), bytes()); await settle()
+  sv.mode = 'offline'; await q1.add(again('new', 1), bytes()); await settle(); q1.stop()
+  assert.ok(!sv.saved.get('old').deleted); assert.equal(ph.photos.get('new').replaces, 1)
+  sv.mode = 'lost'; const q2 = page(ph, sv, clock()); await q2.load(); await settle(); q2.stop(); assert.equal(sv.saved.get('old').deleted, true); assert.equal(ph.photos.size, 1)
+  sv.mode = 'ok'; const sent = [], q3 = page(ph, sv, clock(), { onSent: (p, x) => sent.push([p.id, p.retake.done, x.replaces, q3.list().length]) }); await q3.load(); await settle()
+  assert.deepEqual(sent, [[2, true, 1, 0]], 'told in the moment it leaves the list'); assert.equal(sv.saved.size, 2); assert.equal(ph.photos.size, 0)
+  console.log('ok - taken again: waits for the signal and for a reload, changed once')
+}
+{ // the old one is still on this phone: it goes first, whatever fails, and then the new one takes its place
+  const ph = phone(), sv = server(), ck = clock(); sv.mode = 'offline'; const q = page(ph, sv, ck)
+  await q.add(shot('old'), bytes()); await q.add(again('new', 'old'), bytes()); await q.add(again('newer', 'new'), bytes()); await settle()
+  assert.ok(!sv.calls.includes('send new'), 'not before the old one'); sv.mode = 'ok'; q.kick(); await settle()
+  assert.deepEqual([...sv.saved.keys()], ['old', 'new', 'newer']); assert.deepEqual([...sv.saved.values()].map((p) => !!p.deleted), [true, true, false])
+  console.log('ok - taken again before the first one was sent')
+}
+{ // undone on the phone: never sent = the old one was never touched, and one taken instead of it goes for the first one; on its way = given back on the API
+  const ph = phone(), sv = server(), ck = clock(), sent = []; const q = page(ph, sv, ck, { onSent: (p) => sent.push(p.id) }); await q.add(shot('old'), bytes()); await settle()
+  sv.mode = 'offline'; await q.add(shot('x'), bytes()); await q.add(shot('y'), bytes()); await settle() // the line is dead: these wait and nothing else is tried
+  await q.add(again('new', 1), bytes()); await q.add(again('newer', 'new'), bytes()); await q.remove('new')
+  assert.equal(ph.photos.get('newer').replaces, 1); await q.remove('newer'); assert.ok(!sv.saved.get('old').deleted); sv.mode = 'ok'; q.kick(); await settle()
+  let release; sv.gate = new Promise((r) => { release = r }); await q.add(again('z', 1), bytes()); await settle(); await q.remove('z'); release(); await settle()
+  assert.ok(sv.calls.includes('undo 1')); assert.equal(sv.saved.get('old').deleted, false); assert.equal(sv.saved.get('z').deleted, true); assert.equal(sent.at(-1), 1, 'the screen gets the old one back'); assert.equal(ph.photos.size, 0)
+  console.log('ok - a retake taken back leaves the old photo')
+}
+{ // the undo itself waits for the signal, also through a reload; and one put in another box is no longer a change of the old one
+  const ph = phone(), sv = server(), ck = clock(); const q1 = page(ph, sv, ck); await q1.add(shot('old'), bytes()); await settle()
+  let release; sv.gate = new Promise((r) => { release = r }); await q1.add(again('new', 1), bytes()); await settle(); await q1.remove('new')
+  const undo = sv.api.remove; sv.api.remove = async () => { throw new Error('<no response>') }; release(); await settle(); q1.stop(); assert.equal(ph.photos.get('new').replaced, 1)
+  sv.api.remove = undo; const q2 = page(ph, sv, clock()); await q2.load(); await settle(); assert.equal(sv.saved.get('old').deleted, false); assert.equal(sv.saved.get('new').deleted, true)
+  sv.mode = 'offline'; await q2.add(again('b', 1), bytes()); await settle(); await q2.move('b', { box_number: 2 }); sv.mode = 'ok'; q2.kick(); await settle()
+  assert.equal(sv.saved.get('b').box_number, 2); assert.equal(sv.saved.get('old').deleted, false)
+  console.log('ok - an undo is not lost; moved to another box it changes nothing')
 }

@@ -49,12 +49,21 @@
           <button v-if="g.photos.length && !marks(g).some((h) => !h.resolved_at) && (g.number != null || !order.boxes.length)" type="button" class="-mb-2 mt-1 inline-flex h-11 items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-gray-900" @click="holding = g"><FlagIcon class="h-4 w-4" aria-hidden="true" />{{ t.hold }}</button>
         </li>
       </ul>
+      <details v-if="previous.length" class="group border-t border-gray-100">
+        <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-semibold text-gray-700 sm:px-6 [&::-webkit-details-marker]:hidden">{{ t.previousPhotos(previous.length) }}<ChevronDownIcon class="h-5 w-5 shrink-0 group-open:rotate-180" aria-hidden="true" /></summary>
+        <ul class="grid gap-2 px-4 pb-4 sm:grid-cols-2 sm:px-6">
+          <li v-for="p in previous" :key="p.id"><button type="button" class="flex w-full items-center gap-3 rounded-xl text-left hover:bg-gray-50" @click="viewer = { number: p.box_number, start: p.id, past: true }">
+            <span class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 ring-1 ring-black/10"><img v-if="p.thumb_url" :src="p.thumb_url" alt="" loading="lazy" class="h-full w-full object-cover"><PhotoIcon v-else class="m-auto mt-4 h-7 w-7 text-gray-400" /></span>
+            <span class="min-w-0 text-sm text-gray-800"><b v-if="order.boxes.length > 1" class="block font-semibold">{{ boxTitle(p.box_number, order.boxes.length, lang) }}</b>{{ t.changedBy(p.replaced?.by, clock(p.replaced?.at || p.deleted_at, lang)) }}</span>
+          </button></li>
+        </ul>
+      </details>
       <p v-if="detail?.deleted" class="border-t border-gray-100 px-4 py-3 text-[13px] text-gray-600 sm:px-6">{{ t.deletedCount(detail.deleted) }}</p>
     </template>
 
     <template v-if="order">
       <BoxPhotoCamera v-if="camera" :order="order" :number="camera.number" :lang="lang" :ns="ns" source="admin" @update:number="camera = { number: $event }" @close="camera = null; read()" @removed="read()" />
-      <BoxPhotoViewer v-if="viewer" :order="order" :number="viewer.number" :start="viewer.start" :detail="detail" :lang="lang" :ns="ns" @close="viewer = null" @changed="read()" />
+      <BoxPhotoViewer v-if="viewer" :order="order" :number="viewer.number" :start="viewer.start" :past="viewer.past" source="admin" :detail="detail" :lang="lang" :ns="ns" @close="viewer = null" @changed="read()" />
       <BoxPhotoShareSheet :open="sharing" :order="order" :groups="groups.filter((g) => g.photos.length)" :lang="lang" @close="sharing = false" />
       <BoxPhotoHoldSheet v-if="holdGroup" :open="!!holding" :order="order" :number="holdGroup.number" :photos="holdGroup.photos" :lang="lang" @close="holding = null" @saved="holding = null" />
       <BoxPhotoMoveSheet :open="!!choosing" :order="choosing ? orderOfPhoto(choosing, [order]) : null" :number="choosing?.box_number ?? null" :lang="lang" :ns="ns" @close="choosing = null" @move="(to) => { const p = choosing; choosing = null; queue.move(p.id, to) }" />
@@ -64,7 +73,7 @@
 </template>
 
 <script setup>
-import { ArrowUpTrayIcon, BellIcon, BellSlashIcon, CameraIcon, CheckCircleIcon, EyeSlashIcon, FlagIcon, PhotoIcon, ShareIcon } from '@heroicons/vue/24/outline'
+import { ArrowUpTrayIcon, BellIcon, BellSlashIcon, CameraIcon, CheckCircleIcon, ChevronDownIcon, EyeSlashIcon, FlagIcon, PhotoIcon, ShareIcon } from '@heroicons/vue/24/outline'
 import { StarIcon } from '@heroicons/vue/24/solid'
 import BoxPhotoCamera from '~/components/admin/BoxPhotoCamera.vue'
 import BoxPhotoHoldSheet from '~/components/admin/BoxPhotoHoldSheet.vue'
@@ -74,7 +83,7 @@ import BoxPhotoQueueBar from '~/components/admin/BoxPhotoQueueBar.vue'
 import BoxPhotoResolveSheet from '~/components/admin/BoxPhotoResolveSheet.vue'
 import BoxPhotoShareSheet from '~/components/admin/BoxPhotoShareSheet.vue'
 import BoxPhotoViewer from '~/components/admin/BoxPhotoViewer.vue'
-import { boxTitle, clock, errorText, notice, openHolds, orderOfPhoto, photoGroups, photosText, readDetail, reasonText, resolutionText, withHolds, withSent } from '~/utils/boxPhotos'
+import { boxTitle, clock, errorText, notice, openHolds, orderOfPhoto, photoGroups, photosText, readDetail, reasonText, replacedPhotos, resolutionText, withHolds, withSent } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 import { visibleInterval } from '~/utils/sharedPoll'
 
@@ -99,6 +108,7 @@ const order = computed(() => {
   return withHolds({ ...o, order_id: props.orderId, order_number: o.order_number || props.orderNumber, customer: o.customer || props.customer }, queue.holds.value)
 })
 const groups = computed(() => (detail.value ? photoGroups(detail.value, queue.waiting.value, props.orderId) : []))
+const previous = computed(() => replacedPhotos(detail.value))
 const total = computed(() => groups.value.reduce((n, g) => n + g.photos.length, 0))
 const held = computed(() => (order.value ? openHolds(order.value) : []))
 const tell = computed(() => (order.value ? notice(order.value, queue.waiting.value, lang.value, now.value) : null))

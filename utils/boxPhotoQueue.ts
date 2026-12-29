@@ -9,6 +9,8 @@
 //    person to choose another box. Nothing is dropped by itself.
 //  - CHANGED ON THE PHONE while it may already have arrived (deleted, or moved to another box): the send is finished first, to
 //    learn the photo's id, and then the deletion or the move is done on the API.
+//  - TAKEN AGAIN (`replaces`): the API changes the old photo for the new one when it saves it, so without signal the old one stays. When the old
+//    one is still here too, it goes first. Deleting the new one gives the old one back.
 //  - "NO SE PUEDE ENVIAR" waits here too: it is sent once its photos are saved (it needs their ids), and never lost for lack of signal.
 // Store, network and clock are injected: the test drives it with fakes.
 
@@ -26,6 +28,8 @@ export type QueuedPhoto = {
   photo_id: number | null // the API has it; only the move or the deletion is left
   removed: boolean, moved: boolean
   unsafe?: boolean // could not be saved on the phone: it lives only in this open page
+  replaces?: number | string | null // the photo it was taken again instead of: the API's number, or the id of one that was still here
+  replaced?: number | null // the API did change that one for this one: what an undo gives back
 }
 /** What is sent: the photo as it is, and a JPEG of it when it is an iPhone's HEIC. */
 export type Bytes = { file: ArrayBuffer, preview?: ArrayBuffer }
@@ -49,7 +53,7 @@ export type Store = {
 export type Api = {
   send(p: QueuedPhoto, bytes: Bytes): Promise<any>
   move(photoId: number, p: QueuedPhoto): Promise<any>
-  remove(photoId: number): Promise<any>
+  remove(photoId: number, p: QueuedPhoto): Promise<any> // with p.replaced: that one comes back, and this is its answer
   hold(h: QueuedHold): Promise<any>
 }
 
@@ -125,7 +129,7 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
 
   // a mark goes first (it hides the photos from the customer), as soon as every photo of it has its number
   const readyHolds = () => holds.filter((h) => h.state === 'waiting' && !sending.has(h.id) && h.photos.every((x) => x.photo_id)).sort((a, b) => a.tries - b.tries || a.at - b.at)
-  const ready = () => photos.filter((p) => p.state === 'waiting' && !sending.has(p.id)).sort((a, b) => a.tries - b.tries || a.at - b.at) // one that keeps failing never holds the others
+  const ready = () => photos.filter((p) => p.state === 'waiting' && !sending.has(p.id) && !photos.some((x) => x.id === p.replaces)).sort((a, b) => a.tries - b.tries || a.at - b.at) // one that keeps failing never holds the others
   function pump() {
     if (stopped) return
     const wait = waitUntil - now()
@@ -184,18 +188,22 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
         photo = savedPhoto(await api.send(p, bytes))
         if (!photo) throw new Error('not the API')
         failures = 0
+        if (photo.retake?.done) p.replaced = Number(photo.retake.of)
         if (p.moved && photo.box_number !== undefined && (photo.box_number ?? null) === p.box_number && Number(photo.order_id ?? p.order_id) === p.order_id) p.moved = false // it went to the right box already
         if (p.removed || p.moved) { p.photo_id = Number(photo.id); await save(p) }
       }
+      let back: any = null
       // read again after every wait: the person can delete or move it while it is on its way
       while (p.removed || p.moved) {
-        if (p.removed) { await api.remove(Number(photo.id)).catch((e) => { if (statusOf(e) !== 404) throw e }); break }
+        if (p.removed) { back = savedPhoto(await api.remove(Number(photo.id), p).catch((e) => { if (statusOf(e) !== 404) throw e })); break }
         p.moved = false
         try { photo = savedPhoto(await api.move(Number(photo.id), p)) || photo } catch (e) { p.moved = true; p.photo_id = Number(photo.id); throw e }
       }
       await settle(p.id, p.removed ? null : Number(photo.id)) // before it leaves the phone: a reload in between sends it again and learns the same number
-      await drop(p.id)
-      if (!p.removed) onSent(photo, p)
+      const gone = drop(p.id)
+      if (!p.removed) onSent(photo, p) // in the same moment it leaves the list: on screen it never blinks
+      else if (p.replaced && back) onSent(back, p)
+      await gone
     } catch (e) {
       if (refusal(e) && p.removed) {
         // not sent: nothing to delete. Sent, and the API will not delete it: it is still there, so it shows again
@@ -221,6 +229,8 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
   async function remove(id: string) {
     const p = find(id)
     if (!p) return
+    // one taken again instead of this one takes its place
+    for (const x of photos) if (x.replaces === id && !p.tries && !p.photo_id && !sending.has(id)) { x.replaces = p.replaces ?? null; await save(x) }
     if (!p.tries && !p.photo_id && !sending.has(id)) { await settle(id, null); await drop(id); return pump() }
     p.removed = true
     p.state = 'waiting'
@@ -235,6 +245,7 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
     // only these: a whole order handed in by a screen cannot be written to the phone's storage
     for (const k of ['order_id', 'order_number', 'customer', 'box_number', 'box_label'] as const) if (to[k] !== undefined) (p as any)[k] = to[k]
     if (to.box_number !== undefined) p.box_ref = null // it was about the box it left
+    p.replaces = null // a person said where it goes: it is a photo of its own now
     // the mark is about what the photo shows: it goes where the photo goes
     for (const h of holds) if (h.photos.some((x) => x.id === id)) { Object.assign(h, { order_id: p.order_id, order_number: p.order_number, customer: p.customer, box_number: p.box_number }); await saveHold(h) }
     // the API may have it in the old place: after the send it is moved there too

@@ -29,6 +29,7 @@
           </template>
           <p v-else-if="r.done" class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[15px] font-semibold text-green-800"><CheckCircleIcon class="h-5 w-5 shrink-0 text-green-600" aria-hidden="true" />{{ photosText(r.photos + r.waiting, lang) }}<span v-if="r.waiting" class="font-medium text-gray-600">· {{ r.waiting }} {{ stuck ? t.toSend : t.sending }}</span></p>
           <p v-else-if="!ended" class="mt-1 flex items-center gap-1.5 text-[15px] font-bold text-amber-900"><ExclamationTriangleIcon class="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />{{ t.noPhotos }}</p>
+          <p v-if="r.done && !loose(r) && !ended" class="text-[13px] leading-tight text-gray-600">{{ t.addOrChange }}</p>
           <p v-if="r.hold" class="mt-1 flex items-start gap-1.5 text-[13px] font-bold leading-tight text-red-800"><FlagIcon class="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" /><span>{{ t.holdMark }}<span class="block font-medium">{{ reasonText(r.hold.reason, lang) }}</span></span></p>
           <p v-if="r.refused" class="mt-0.5 text-[13px] font-semibold text-red-700">{{ t.refusedShort(r.refused) }}</p>
         </div>
@@ -77,6 +78,6 @@ const ended = computed(() => goneText(props.order, props.lang)) // cancelled or 
 const held = computed(() => openHolds(props.order).length > 0)
 const tell = computed(() => notice(props.order, props.waiting, props.lang, props.now))
 const loose = (r) => r.number == null && props.order.boxes.length > 0
-const action = (r) => `${r.done ? t.value.takeMore : t.value.take}: ${props.order.customer}${many.value ? `, ${boxTitle(r.number, boxTotal(props.order), props.lang)}` : ''}`
+const action = (r) => `${r.done ? t.value.addOrChange : t.value.take}: ${props.order.customer}${many.value ? `, ${boxTitle(r.number, boxTotal(props.order), props.lang)}` : ''}`
 const taken = (e, number) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) emit('taken', number, files) }
 </script>

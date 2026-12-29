@@ -136,3 +136,14 @@ const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_ph
   assert.deepEqual(B.sentTo({ id: 1, order_id: 9, box_number: null }, { order_id: 1, box_number: 2 }), { order_id: 9, box_number: null }); assert.deepEqual(B.sentTo({ id: 1 }, { order_id: 1, box_number: 2 }), { order_id: 1, box_number: 2 }); assert.equal(B.sentTo({ id: 1, deleted: true }, {}), null)
   console.log('ok - one order')
 }
+{ // taken again: the new one beside the old one while it waits, in its place once saved, and the old one under "Fotos anteriores"
+  const res = { boxes: [{ number: 1, photos: [{ id: 1, client_id: 'a' }, { id: 2, client_id: 'b' }] }, { number: 2, photos: [] }], unassigned: [{ id: 3 }] }
+  const wait = (id, replaces, box_number = 1, state = 'waiting') => ({ id, order_id: 7, box_number, state, thumb: null, at, replaces })
+  const ids = (g) => g.photos.map((p) => p.id + (p.changing ? '*' : ''))
+  const g = B.photoGroups(res, [wait('n', 1), wait('m', 'n'), wait('k', 'b', 1, 'refused'), wait('l', 3, null), wait('z', null)], 7)
+  assert.deepEqual(g.map(ids), [['1*', 'n*', 'm', '2', 'k', 'z'], [], ['3*', 'l']]); assert.equal(res.boxes[0].photos[0].changing, undefined)
+  const done = (of, box_number, more) => B.withSent(res, { id: 9, url: 'u', order_id: 7, box_number, retake: { of, done: true }, ...more }, 7), all = (r) => [...r.boxes.map((b) => b.photos.map((p) => p.id)), r.unassigned.map((p) => p.id)]
+  assert.deepEqual(all(done(1, 1)), [[9, 2], [], [3]]); assert.deepEqual(all(done(3, null)), [[1, 2], [], [9]]); assert.deepEqual(all(done(1, 2)), [[2], [9], [3]], 'the old one had been moved'); assert.deepEqual(all(done(1, 1, { retake: { of: 1, done: false, kept: 'proof' } })), [[1, 2, 9], [], [3]])
+  assert.deepEqual(B.replacedPhotos({ ...res, replaced: [{ id: 5, box_number: 2 }, { id: 6, box_number: 8 }] }).map((p) => [p.id, p.box_number]), [[5, 2], [6, null]]); assert.deepEqual(B.replacedPhotos({}), [])
+  console.log('ok - a photo taken again')
+}
