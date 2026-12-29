@@ -1,6 +1,6 @@
 // When moving between pages inside the app must be a full page load instead (plugins/scannerIsolation.client.ts): the label
 // scanner pages are cross-origin isolated and the rest of the app is not, and isolation belongs to the document.
-export const SCANNER = /^\/app\/(admin|employee)\/label-scans\/?$/
+export const SCANNER = /^\/app\/(admin|employee)\/(label-scans|pickup)\/?$/
 
 /**
  * true: load `toPath` fresh. Every crossing reloads — the old "once per page per session" guard let a second trip to the map

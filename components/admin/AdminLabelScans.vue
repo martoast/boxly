@@ -283,13 +283,13 @@
 </template>
 
 <script setup>
-import { prepareLabelPhoto, uploadCopy } from '~/utils/labelPhoto'
-import { labelReader } from '~/utils/labelReaderClient'
-import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
+import { prepareLabelPhoto } from '~/utils/labelPhoto'
+import { createLabelReading, deviceInfo } from '~/utils/labelRead'
+import { createLabelUploader, labelOutboxEntry } from '~/utils/labelUpload'
+import { outboxPut, outboxDelete, outboxList, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
 import MailboxCheckCard from '~/components/admin/MailboxCheckCard.vue'
 import LabelOwnerCard from '~/components/admin/LabelOwnerCard.vue'
-import { trackingsFrom, trackingFrom, assignTracking } from '~/utils/labelTracking'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
 
 const { $customFetch } = useNuxtApp()
@@ -678,65 +678,7 @@ const doneCount = computed(() => queue.value.filter((i) => ['done', 'retake', 'd
 const failed = computed(() => queue.value.filter((i) => i.status === 'failed'))
 const retrying = computed(() => queue.value.filter((i) => i.status === 'uploading' && i.error))
 
-// ---- THE LABEL IS READ ON THE PHONE (Alex 2026-12-08: no OpenAI) ----
-// The barcodes give the exact tracking (labelTracking); the phone's own reader (utils/labelReaderClient: the model fine-tuned on
-// our labels, 87/156 customers and 0 wrong on the 185 gold labels) reads the name lines of every rotation it looked at, and the
-// API matches them to a customer (sure → assigned; likely / two possible / nobody → the "¿De quién es?" card). A reader failure
-// never blocks a scan: it is saved with what the barcodes give and the card asks.
-const readerGet = (path) => $customFetch(path, { responseType: 'arrayBuffer' })
-// the phone, as numbers (label_scans.timing only takes numbers): cores, whether the page is cross-origin isolated (the reader
-// can use several threads only then), and iPhone (1) / Android (2) / other (0)
-const deviceInfo = () => {
-  const ua = navigator.userAgent || ''
-  return { cores: navigator.hardwareConcurrency || 0, isolated: globalThis.crossOriginIsolated ? 1 : 0, os: /iPhone|iPad|iPod/.test(ua) ? 1 : /Android/.test(ua) ? 2 : 0 }
-}
-const readOne = createLimiter(1) // one onnxruntime session: one read at a time (photos are prepared 6 at once)
-const warmReader = () => labelReader(apiNs.value, readerGet).then((r) => r.ready()).catch(() => {})
-const readLocally = async (barcodes, image, turn = null, stats = {}) => {
-  const codes = trackingsFrom(barcodes)
-  const [{ pick, others }] = assignTracking([null], codes) // UPS first on a SurePost label, else the first tracking
-  const name2d = codes.map((c) => c.name).filter(Boolean)
-  let passes = null
-  let printed = null // the number read off the print, only when no barcode gave one
-  try {
-    const reader = await labelReader(apiNs.value, readerGet)
-    const r = await readOne(async () => {
-      const bmp = await createImageBitmap(image)
-      // An UPRIGHT barcode (turn 0) whose first read already found a name candidate stops there: the other 3 rotations of an
-      // upright label read sideways text (2026-12-18: 5 of 18 live reads ran all 4, ~2.5 s instead of ~0.8). Any other turn is only
-      // recorded (timing.turn): reading it first changes which pass names the label.
-      try { return await reader.readLabel(bmp, { tracking: pick?.tracking ?? null, carrier: pick?.carrier ?? null, name2d, raw: barcodes }, { firstTurn: turn === 0 ? 0 : null }) } finally { bmp.close() }
-    })
-    // where the phone's read time goes (label_scans.timing): model parts, how many rotations it took
-    if (!('error' in r)) Object.assign(stats, { det_ms: r.ms?.det, cls_ms: r.ms?.cls, rec_ms: r.ms?.rec, passes: r.passes_run, first_priority: r.first_priority, turn: turn ?? -1 })
-    if ('error' in r) console.error('[label-reader]', r.error, r.detail || '')
-    else {
-      passes = r.passes.slice(0, 4).map((p) => ({ rotation: p.rotation, name: p.name ? p.name.slice(0, 255) : null, name_lines: p.name_lines.slice(0, 40).map((l) => ({ text: l.text.slice(0, 255), score: l.score, source: l.source })) }))
-      // No barcode tracking: an OCR'd number that IS a decoded barcode (1 edit) is that exact barcode; else a printed number that
-      // passes its carrier's check. USPS / FedEx check digits caught every one-digit misread on the gold numbers (0/688, 1/270);
-      // UPS's lets ~1 in 5 through (3↔8 at even positions) and OnTrac / LaserShip have none — those are saved FLAGGED for a person.
-      // A carrier with no pattern yet (SpeedX, 2026-12-10: both codes decoded, the number was thrown away and the camera asked for
-      // a retake forever): the barcode the print matches is still the exact number — saved, flagged so a person checks it.
-      const raw = !pick && r.printed_matches_barcode ? r.printed_matches_barcode.replace(/[\x00-\x1f\s]+/g, '') : null
-      const exact = raw ? trackingFrom(raw) : null
-      if (exact) printed = { tracking: exact.tracking, carrier: exact.carrier, trusted: true }
-      else if (raw) printed = { tracking: raw, carrier: null, trusted: false }
-      else if (!pick && r.printed_tracking) printed = { tracking: r.printed_tracking, carrier: r.printed_carrier, trusted: r.printed_why === 'check_digit' && ['usps', 'fedex'].includes(r.printed_carrier) }
-    }
-  } catch (e) {
-    console.error('[label-reader]', e)
-  }
-  const track = pick || printed
-  return [{
-    tracking_number: track?.tracking ?? null,
-    carrier: track?.carrier ?? null,
-    other_tracking: others.map((c) => `${c.carrier}:${c.tracking}`),
-    recipient_name: passes?.find((p) => p.name)?.name || name2d[0] || null,
-    barcodes,
-    ...(passes?.length ? { passes } : {}),
-    needs_check: !pick && !printed?.trusted, // no barcode number and no trusted printed one: a person checks it
-  }]
-}
+const { warmReader, readLocally } = createLabelReading($customFetch, () => apiNs.value) // the phone reads the label (utils/labelRead.ts)
 
 const processOne = async (item) => {
   // read once, saved on the phone, only the upload left (a retry, or a label the outbox kept from before a reload)
@@ -793,34 +735,23 @@ const processOne = async (item) => {
 // THE UPLOAD, ON ITS OWN (utils/labelUploadOutbox.ts): kept on the phone (outbox) until the API has it, at most UPLOAD_PARALLEL at
 // once, sent again when the network drops it — while the next photos are already being read. A failure after every retry stays in
 // the outbox: "Reintentar fallidas", the connection coming back, or opening the page again sends it.
-const uploadLimit = createLimiter(UPLOAD_PARALLEL)
-// what the outbox keeps: PLAIN copies (IndexedDB cannot store Vue's reactive proxies — every put failed silently until 2026-12-02)
-const outboxEntry = (key, image, batchId, location, { packages = null, barcodes = null, rows = null, timing = null } = {}) => ({
-  key, image: toRaw(image), batch: batchId, location: location || null, ns: apiNs.value, at: Date.now(),
-  packages: packages ? JSON.parse(JSON.stringify(packages)) : null, barcodes: barcodes ? JSON.parse(JSON.stringify(barcodes)) : null,
-  rows: rows ? [...rows] : null, timing: timing ? { ...timing } : null,
-})
+const uploader = createLabelUploader($customFetch, () => apiNs.value)
+const outboxEntry = (key, image, batchId, location, rest) => labelOutboxEntry(apiNs.value, key, toRaw(image), batchId, location, rest)
 // WEAK SIGNAL FIRST (San Diego / Tijuana, 2026-12-13): the READING goes up first — tracking, name, ~3 KB — so the box is saved,
 // matched and ✓ in about a second; the PHOTO (a 1200 px copy, ~66 KB instead of ~240 KB) follows in the background, one at a
 // time, and never holds the next label. Both are kept in the outbox until the API has them; a reload resumes with what is left.
-const photoLimit = createLimiter(1)
 const startUpload = (item, claimed) => {
   item.status = 'uploading'
   item.error = ''
   const p = item.packed
   if (!item.outboxKey) item.outboxKey = `${p.batch}|${item.id}|${Date.now()}`
-  const keep = () => outboxPut(outboxEntry(item.outboxKey, p.image, p.batch, p.location, { packages: p.packages, rows: p.rows, timing: p.timing }))
+  const keep = () => outboxPut(outboxEntry(item.outboxKey, p.image, p.batch, p.location, { packages: p.packages, rows: p.rows, timing: p.timing, visit: p.visit }))
   const onRetry = (n) => { item.error = `${t.value.retrying} (${n}/${RETRY_DELAYS_MS.length})` }
   ;(async () => {
     try {
       await keep()
       if (!p.rows) {
-        const t0 = performance.now()
-        const res = await uploadLimit(() => withRetry(() => $customFetch(`${apiNs.value}/label-scans`, {
-          method: 'POST',
-          body: { batch: p.batch, packages: p.packages, ...(p.location ? { location: p.location } : {}), timing: p.timing || {} },
-        }), { onRetry }))
-        p.timing = { ...(p.timing || {}), data_ms: Math.round(performance.now() - t0) }
+        const res = await uploader.saveReading(p, onRetry)
         const rows = res.data || []
         // the API returns a box this warehouse already has as its existing row (duplicate: true) instead of saving it again
         const added = rows.filter((r) => !r.duplicate)
@@ -838,20 +769,9 @@ const startUpload = (item, claimed) => {
       }
       item.status = item.status === 'uploading' ? 'done' : item.status
       // the photo, in the background — the label is already saved
-      const small = await uploadCopy(p.image)
-      const t1 = performance.now()
-      const res = await photoLimit(() => withRetry(() => {
-        const form = new FormData()
-        form.append('image', small, 'label.jpg')
-        p.rows.forEach((id) => form.append('ids[]', id))
-        form.append('timing[photo_bytes]', String(small.size))
-        if (p.timing?.data_ms != null) form.append('timing[data_ms]', String(p.timing.data_ms))
-        return $customFetch(`${apiNs.value}/label-scans/photo`, { method: 'POST', body: form })
-      }, { onRetry }))
-      const photoMs = Math.round(performance.now() - t1)
+      const res = await uploader.sendPhoto(p, onRetry)
       const urls = new Map((res.data || []).map((r) => [r.id, r.image_url]))
       scans.value = scans.value.map((s) => (urls.has(s.id) ? { ...s, image_url: urls.get(s.id) } : s))
-      if (photoMs) console.debug('[label-scan] photo', small.size, 'B in', photoMs, 'ms')
       await outboxDelete(item.outboxKey)
       item.error = ''
       item.packed = null
@@ -953,7 +873,7 @@ const restoreOutbox = async () => {
   if (!left.length) return
   queue.value.push(...left.map((e) => reactive({ id: nextId++, name: e.packages?.[0]?.tracking_number || '…', file: null, outboxKey: e.key,
     prepared: e.packages ? null : { barcodes: e.barcodes || [], image: e.image },
-    packed: e.packages ? { image: e.image, packages: e.packages, batch: e.batch, location: e.location, rows: e.rows || null, timing: e.timing || null } : null, location: e.location, status: 'waiting', error: '', result: null })))
+    packed: e.packages ? { image: e.image, packages: e.packages, batch: e.batch, location: e.location, rows: e.rows || null, timing: e.timing || null, visit: e.visit || null, key: e.key } : null, location: e.location, status: 'waiting', error: '', result: null })))
   run()
 }
 const onOnline = () => { if (failed.value.length) retryFailed() }

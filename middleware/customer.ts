@@ -41,7 +41,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     }
     if (userState.value.role === 'employee') {
       if (userState.value.team === 'shopping') return navigateTo('/app/shopping/dashboard')
-      return navigateTo('/app/employee/label-scans')
+      return navigateTo(useWarehouseHome())
     }
     return navigateTo('/login')
   }

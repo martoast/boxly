@@ -28,6 +28,8 @@ export default defineNuxtConfig({
     // the app does a full page load into and out of these pages (plugins/scannerIsolation.client.ts).
     '/app/admin/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
     '/app/employee/label-scans': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
+    '/app/admin/pickup': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
+    '/app/employee/pickup': { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
     '/scan-photos/**': { proxy: 'https://envioscomercialestj.sfo3.digitaloceanspaces.com/label-scans/**' },
     // Retired in-person wizard pages: keep old links working (/in-person/review is pages/in-person/review.vue: it keeps ?cancelled=1).
     '/in-person/stores': { redirect: '/in-person' },
@@ -235,6 +237,9 @@ export default defineNuxtConfig({
       MAPBOX_API_TOKEN: process.env.MAPBOX_API_TOKEN,
       gtagId: process.env.GTAG_ID,
       inPersonWhatsapp: process.env.IN_PERSON_WHATSAPP || '16194937969',
+      // THE GUIDED PICKUP (2026-12-29): PICKUP_FLOW=1 makes it San Diego's start page and shows it to admins. Off until Alex has seen it:
+      // the pages answer with today's screens and nothing links to them. It needs the API's mailbox-check/visits.
+      pickupFlow: process.env.PICKUP_FLOW === '1',
       // The live video for SEARCH browsers: on (Alex 2026-10-01: show the store while the gallery is built; the card goes
       // the moment the gallery lands). LIVE_VIDEO=0 swaps it for the progress card. Cart adds and checkout always show it.
       liveVideo: process.env.LIVE_VIDEO !== '0',
