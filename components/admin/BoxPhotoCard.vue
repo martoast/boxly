@@ -1,12 +1,12 @@
 <template>
   <!-- One order: one box = one row, the name is the row. Several = a row per box. The whole row opens the camera -->
-  <article class="overflow-hidden rounded-2xl border bg-white shadow-sm" :class="held ? 'border-red-300' : missing ? 'border-amber-300' : 'border-gray-200'">
+  <article class="overflow-hidden rounded-2xl border bg-white shadow-sm" :class="held ? 'border-red-300' : missing || order.needs_check ? 'border-amber-300' : 'border-gray-200'">
     <header v-if="many || date || ended" class="flex items-baseline justify-between gap-3 px-4 pt-3" :class="many ? 'pb-2' : ''">
       <h3 v-if="many" class="min-w-0 truncate text-lg font-extrabold text-gray-900">{{ order.customer }}</h3>
       <p class="shrink-0 text-[13px] text-gray-600"><b v-if="ended" class="font-semibold text-gray-900">{{ ended }}{{ many || date ? ' · ' : '' }}</b>{{ [many ? order.order_number : '', date].filter(Boolean).join(' · ') }}</p>
     </header>
     <ul class="divide-y divide-gray-100" :class="many && 'border-t border-gray-100'">
-      <li v-for="r in rows" :key="r.key" class="relative flex min-h-[88px] items-center gap-3 py-3 pl-4 pr-3" :class="r.hold ? 'bg-red-50' : !r.done && !loose(r) && !ended && 'bg-amber-50'">
+      <li v-for="r in rows" :key="r.key" class="relative flex min-h-[88px] items-center gap-3 py-3 pl-4 pr-3" :class="r.hold ? 'bg-red-50' : (loose(r) ? order.needs_check : !r.done && !ended) && 'bg-amber-50'">
         <!-- the row itself is the button; what is on top of it (pictures) keeps its own tap -->
         <button v-if="loose(r) || ended" type="button" class="absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500" :aria-label="ended ? `${t.see}: ${order.customer}` : `${t.loose(r.photos + r.waiting)}. ${t.assign}`" @click="emit('view', r.number)" />
         <label v-else-if="native" class="absolute inset-0 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary-500">
@@ -37,6 +37,7 @@
           <img v-if="r.thumb" :src="r.thumb" alt="" class="h-full w-full object-cover" @error="emit('broken', r.thumb)"><PhotoIcon v-else class="m-auto h-7 w-7 text-gray-400" />
           <span v-if="r.photos + r.waiting > 1" class="absolute bottom-0 right-0 rounded-tl-lg bg-black/75 px-1.5 text-[13px] font-bold tabular-nums leading-5 text-white">{{ r.photos + r.waiting }}</span>
         </button>
+        <span v-if="loose(r) && r.thumb" class="pointer-events-none relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 ring-1 ring-black/10"><img :src="r.thumb" alt="" class="h-full w-full object-cover" @error="emit('broken', r.thumb)"></span>
         <ChevronRightIcon v-if="ended" class="pointer-events-none relative h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
         <span v-else-if="loose(r)" class="pointer-events-none relative shrink-0 px-2 text-[15px] font-semibold text-primary-600">{{ t.assign }}</span>
         <span v-else class="pointer-events-none relative grid h-16 w-16 shrink-0 place-items-center rounded-2xl" :class="r.done ? 'border-2 border-primary-200 text-primary-600' : 'bg-primary-500 text-white shadow-sm'" aria-hidden="true"><CameraIcon class="h-8 w-8" /></span>

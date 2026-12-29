@@ -30,15 +30,17 @@ function small(src: Drawable, w: number, h: number): string {
   return url
 }
 
-/** What the camera shows right now. */
-export async function photoFromVideo(video: HTMLVideoElement): Promise<ReadyPhoto> {
-  const at = new Date().toISOString()
-  const w = video.videoWidth, h = video.videoHeight
-  if (!w || !h) throw new Error('no_frame')
+/** What the camera shows right now, copied at the tap; the slow part (making the JPEG) comes after: photoFromFrame. */
+export type Frame = { bmp: ImageBitmap, taken_at: string }
+export async function frameFromVideo(video: HTMLVideoElement): Promise<Frame> {
+  if (!video.videoWidth || !video.videoHeight) throw new Error('no_frame')
+  const taken_at = new Date().toISOString()
+  return { bmp: await createImageBitmap(video), taken_at }
+}
+export async function photoFromFrame({ bmp, taken_at }: Frame): Promise<ReadyPhoto> {
+  const w = bmp.width, h = bmp.height
   const s = Math.min(1, MAX_SIDE / Math.max(w, h))
-  // the exact moment of the tap: copy the frame before anything else
-  const bmp = await createImageBitmap(video)
-  try { return { bytes: await jpeg(bmp, Math.round(w * s), Math.round(h * s)), mime: 'image/jpeg', thumb: small(bmp, w, h), taken_at: at } } finally { bmp.close() }
+  try { return { bytes: await jpeg(bmp, Math.round(w * s), Math.round(h * s)), mime: 'image/jpeg', thumb: small(bmp, w, h), taken_at } } finally { bmp.close() }
 }
 
 /** A photo from the phone's own camera (`now`) or its gallery. Throws 'video' / 'not_photo' / 'too_big' when it cannot be used. */

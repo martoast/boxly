@@ -8,7 +8,7 @@
 export type Lang = 'es' | 'en'
 /** "Revisar: puede que no se pueda enviar". `waiting`: still on this phone. */
 export type Hold = { id: number | string, box_number: number | null, reason: string, note: string | null, photo_ids: (number | string)[], by: string | null, created_at: string | null, resolved_at: string | null, resolved_by: string | null, resolution: string | null, resolution_note: string | null, waiting?: boolean }
-export type DayBox = { number: number, label: string | null, photos: number, visible: number, thumb: string | null, told_at: string | null }
+export type DayBox = { number: number, label: string | null, ref?: string | null, box_id?: number | null, photos: number, visible: number, thumb: string | null, told_at: string | null }
 export type DayOrder = { order_id: number, order_number: string, customer: string, boxes: DayBox[], unassigned: number, unassigned_thumb?: string | null, needs_check: number, holds: Hold[], last_photo_at: string | null, notify_at: string | null, blocked: boolean, customer_visible: boolean, cancelled: boolean, gone: boolean, partial?: boolean, total?: number, date?: string | null }
 export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string }
 export type Waiting = { id: string, order_id: number, box_number: number | null, state: string, thumb: string | null, removed?: boolean, at: number }
@@ -48,7 +48,7 @@ const box = (b: any): DayBox => {
   const own = Array.isArray(b.photos) ? b.photos : null
   const photos = own ? own.length : Number(b.photos) || 0
   const main = own?.find((p: any) => p.main) || own?.find(shown) || own?.[0]
-  return { number: Number(b.number), label: b.label || null, photos, visible: own ? own.filter(shown).length : Number(b.visible ?? photos) || 0, thumb: b.thumb || b.thumb_url || main?.thumb_url || null, told_at: b.told_at || null }
+  return { number: Number(b.number), label: b.label || null, ref: b.ref || null, box_id: Number(b.box_id) || null, photos, visible: own ? own.filter(shown).length : Number(b.visible ?? photos) || 0, thumb: b.thumb || b.thumb_url || main?.thumb_url || null, told_at: b.told_at || null }
 }
 const hold = (h: any, number: number | null = null): Hold => ({
   id: h.id, box_number: h.box_number ?? number, reason: String(h.reason || 'otro'), note: h.note || null, photo_ids: list(h.photo_ids ?? h.photos).map((p) => p?.id ?? p), by: h.by || h.created_by_name || null,
@@ -74,7 +74,7 @@ export function readOrders(rows: any): DayOrder[] {
   for (const r of list(rows)) {
     // a line per box brings only the boxes without photos: how many the order has is in boxes_total; without it the number is always said
     const partial = !Array.isArray(r.boxes)
-    const o = order(Array.isArray(r.boxes) ? r : { ...r, boxes: r.number != null || r.box_number != null ? [{ number: r.number ?? r.box_number, label: r.label, photos: 0 }] : [] })
+    const o = order(Array.isArray(r.boxes) ? r : { ...r, boxes: r.number != null || r.box_number != null ? [{ number: r.number ?? r.box_number, label: r.label, ref: r.ref, box_id: r.box_id, photos: 0 }] : [] })
     if (partial) { o.partial = true; o.total = Number(r.boxes_total) || 0 }
     const had = out.get(o.order_id)
     if (had) had.boxes = [...had.boxes, ...o.boxes.filter((b) => !had.boxes.some((x) => x.number === b.number))].sort((a, b) => a.number - b.number)
@@ -109,7 +109,7 @@ export function boxRows(o: DayOrder, waiting: Waiting[] = []): BoxRow[] {
   const lost = mine.filter((w) => w.box_number != null && !o.boxes.some((b) => b.number === w.box_number))
   if (!o.boxes.length) rows.push(row(null, null, o.unassigned, o.unassigned_thumb || null, true))
   else if (o.unassigned || lost.length || mine.some((w) => w.box_number == null) || openHolds(o).some((h) => !o.boxes.some((b) => b.number === h.box_number))) {
-    const r = row(null, null, o.unassigned, null)
+    const r = row(null, null, o.unassigned, o.unassigned_thumb || null)
     r.waiting += lost.filter((w) => w.state !== 'refused').length
     r.refused += lost.filter((w) => w.state === 'refused').length
     rows.push(r)
@@ -119,11 +119,11 @@ export function boxRows(o: DayOrder, waiting: Waiting[] = []): BoxRow[] {
 /** The rows that need photos: every box; or the order itself while it has no boxes. The leftover row is not one of them. */
 export const neededRows = (o: DayOrder, waiting: Waiting[] = []) => boxRows(o, waiting).filter((r) => r.number != null || !o.boxes.length)
 
-/** "3 de 6 cajas con fotos". An order without boxes yet is one box to photograph. */
+/** "3 de 6 cajas con fotos". An order without boxes yet is one box to photograph. `onlyHere`: with photos the API does not have yet. `check`: photos whose box changed. */
 export function progress(orders: DayOrder[], waiting: Waiting[] = []) {
   const rows = orders.flatMap((o) => neededRows(o, waiting))
   const done = rows.filter((r) => r.done).length
-  return { total: rows.length, done, onlyHere: rows.filter((r) => r.done && !r.photos).length, missing: rows.length - done }
+  return { total: rows.length, done, onlyHere: rows.filter((r) => r.waiting || r.refused).length, missing: rows.length - done, check: orders.reduce((n, o) => n + o.needs_check, 0) }
 }
 
 /** The order of a photo still on this phone. One this screen has not read is `unknown`: its boxes are asked for, never taken from another order. */
@@ -211,7 +211,14 @@ export function markText(o: DayOrder, lang: Lang): string | null {
   if (openHolds(o).length) return lang === 'es' ? 'Revisar caja' : 'Check box'
   if (!p.missing) return null
   if (p.missing === p.total) return lang === 'es' ? 'Sin fotos' : 'No photos'
-  return lang === 'es' ? `Sin fotos: ${p.missing} de ${p.total} cajas` : `No photos: ${p.missing} of ${p.total} boxes`
+  return lang === 'es' ? `Faltan fotos: ${p.missing} de ${p.total}` : `Photos missing: ${p.missing} of ${p.total}`
+}
+/** The same for one line of the boxes list (an order_boxes row, which can be several equal boxes): only what is about that box. */
+export function boxMark(o: DayOrder, boxId: number, lang: Lang): { text: string, red: boolean } | null {
+  const own = o.boxes.filter((b) => b.box_id === boxId)
+  if (openHolds(o).some((h) => own.some((b) => b.number === h.box_number))) return { text: lang === 'es' ? 'Revisar caja' : 'Check box', red: true }
+  const text = own.length ? markText({ ...o, boxes: own, holds: [] }, lang) : null
+  return text ? { text, red: false } : null
 }
 /** For the customer's WhatsApp. It says what the photos are: what we put in, before closing. Never that everything shows. */
 export function shareMessage({ customer, order_number, number, total, photos }: { customer: string, order_number: string, number: number | null, total: number, photos: number }, lang: Lang): string {

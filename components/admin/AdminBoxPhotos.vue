@@ -41,7 +41,9 @@
         <template v-else>
           <!-- 3 de 6 cajas con fotos -->
           <div v-if="count.total" class="mt-4" role="status">
-            <p class="flex items-center gap-2 text-lg font-extrabold leading-tight tabular-nums" :class="count.missing ? 'text-gray-900' : 'text-green-800'"><CheckCircleIcon v-if="!count.missing" class="h-6 w-6 shrink-0 text-green-600" aria-hidden="true" />{{ count.missing ? progressText(count, lang) : t.allDone }}</p>
+            <p class="flex items-center gap-2 text-lg font-extrabold leading-tight tabular-nums" :class="allSaved ? 'text-green-800' : 'text-gray-900'"><CheckCircleIcon v-if="allSaved" class="h-6 w-6 shrink-0 text-green-600" aria-hidden="true" />{{ allSaved ? t.allDone : progressText(count, lang) }}</p>
+            <p v-if="count.onlyHere" class="mt-0.5 text-[15px] font-semibold text-gray-700">{{ t.onlyHere(count.onlyHere) }}</p>
+            <p v-if="count.check" class="mt-0.5 flex items-center gap-1.5 text-[15px] font-bold text-amber-900"><ExclamationTriangleIcon class="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />{{ t.checkN(count.check) }}</p>
             <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-200" aria-hidden="true"><div class="h-full rounded-full bg-green-600 transition-[width] motion-reduce:transition-none" :style="{ width: `${(count.done / count.total) * 100}%` }" /></div>
           </div>
           <div v-else class="mt-4 rounded-2xl border border-gray-200 bg-white p-8 text-center">
@@ -150,6 +152,7 @@ const foundNow = computed(() => found.value.map((o) => withHolds(o, queue.holds.
 const pendingNow = computed(() => pending.value.filter((o) => !orders.value.some((x) => x.order_id === o.order_id)).map((o) => withHolds(o, queue.holds.value)))
 const pendingCount = computed(() => pendingNow.value.flatMap((o) => neededRows(o, queue.waiting.value)).filter((r) => !r.done).length)
 const count = computed(() => progress(orders.value, queue.waiting.value))
+const allSaved = computed(() => !count.value.missing && !count.value.onlyHere && !count.value.check)
 const card = (o) => ({ order: o, waiting: queue.waiting.value, lang: lang.value, stuck: !!queue.summary.value?.stuck, native: native.value, now: now.value, blocking: blocking.value === o.order_id })
 const off = [
   queue.onSent((photo, p) => {

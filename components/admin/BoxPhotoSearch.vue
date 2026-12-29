@@ -29,10 +29,11 @@ const search = async () => {
   if (text.length < 2) { emit('found', []); said.value = text ? t.value.searchMore : ''; return }
   said.value = t.value.loading
   try {
-    const rows = readOrders(await $customFetch(`${props.ns}/box-photos/orders`, { query: { search: text } }))
+    const res = await $customFetch(`${props.ns}/box-photos/orders`, { query: { search: text } })
+    const rows = readOrders(res)
     if (mine !== run) return
     emit('found', rows)
-    said.value = rows.length ? t.value.results(rows.length) : t.value.none(text)
+    said.value = rows.length ? t.value.results(rows.length) + (res?.more ? `. ${t.value.moreResults}` : '') : t.value.none(text)
   } catch (e) {
     if (mine !== run) return
     failed.value = true

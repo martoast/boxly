@@ -18,7 +18,7 @@ export const WAITS_MS: readonly number[] = Object.freeze([3000, 10000, 30000, 60
 export type QueuedPhoto = {
   id: string // client_id
   order_id: number, order_number: string, customer: string
-  box_number: number | null, box_label: string | null
+  box_number: number | null, box_label: string | null, box_ref?: string | null // ref: the API's word for this box as this phone knew it
   taken_at: string | null, source: 'app' | 'admin', user_id: number | null, user_name: string | null
   mime: string, size: number, thumb: string | null, at: number
   state: 'waiting' | 'refused', error: string
@@ -234,6 +234,7 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
     if (!p) return
     // only these: a whole order handed in by a screen cannot be written to the phone's storage
     for (const k of ['order_id', 'order_number', 'customer', 'box_number', 'box_label'] as const) if (to[k] !== undefined) (p as any)[k] = to[k]
+    if (to.box_number !== undefined) p.box_ref = null // it was about the box it left
     // the mark is about what the photo shows: it goes where the photo goes
     for (const h of holds) if (h.photos.some((x) => x.id === id)) { Object.assign(h, { order_id: p.order_id, order_number: p.order_number, customer: p.customer, box_number: p.box_number }); await saveHold(h) }
     // the API may have it in the old place: after the send it is moved there too

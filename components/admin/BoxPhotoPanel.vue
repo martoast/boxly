@@ -32,7 +32,7 @@
             <p class="flex items-start gap-2 font-bold"><FlagIcon class="mt-0.5 h-4 w-4 shrink-0" :class="h.resolved_at ? 'text-gray-500' : 'text-red-600'" aria-hidden="true" />{{ h.resolved_at ? resolutionText(h.resolution, lang) : t.holdMark }}</p>
             <p class="mt-0.5 break-words">{{ [reasonText(h.reason, lang), h.resolved_at ? h.resolution_note : h.note].filter(Boolean).join('. ') }}</p>
             <p class="mt-0.5 text-[13px] opacity-80">{{ h.waiting ? t.goingHold : h.resolved_at ? t.holdBy(h.resolved_by, clock(h.resolved_at, lang)) : t.holdBy(h.by, h.created_at ? clock(h.created_at, lang) : '') }}</p>
-            <button v-if="!h.resolved_at && !h.waiting" type="button" class="mt-2 h-11 w-full rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700 sm:w-auto" @click="error = ''; resolving = h">{{ t.resolve }}</button>
+            <button v-if="!h.resolved_at && !h.waiting" type="button" class="mt-2 h-11 w-full rounded-xl bg-gray-900 px-6 text-sm font-bold text-white hover:bg-gray-800 sm:w-auto" @click="error = ''; resolving = h">{{ t.decide }}</button>
           </div>
 
           <div class="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -125,10 +125,10 @@ const error = ref('')
 const save = async (work, done) => {
   saving.value = true
   error.value = ''
-  try { await work(); await read(); done() } catch (e) { error.value = errorText(e, lang.value); if (!resolving.value) toast.show({ message: error.value, type: 'error' }) } finally { saving.value = false }
+  try { const res = await work(); await read(); done(res) } catch (e) { error.value = errorText(e, lang.value); if (!resolving.value) toast.show({ message: error.value, type: 'error' }) } finally { saving.value = false }
 }
 const block = (on, undo = true) => save(() => $customFetch(`${ns}/orders/${props.orderId}/box-photos/settings`, { method: 'PATCH', body: { message_blocked: on } }), () => toast.show({ message: on ? t.value.blockSaid : t.value.unblockSaid, type: 'success', duration: 5000, action: undo ? { label: t.value.undo, callback: () => block(!on, false) } : null }))
-const resolve = (body) => save(() => $customFetch(`${ns}/box-photos/holds/${resolving.value.id}`, { method: 'PATCH', body }), () => { resolving.value = null; toast.show({ message: t.value.resolved, type: 'success' }) })
+const resolve = (body) => save(() => $customFetch(`${ns}/box-photos/holds/${resolving.value.id}`, { method: 'PATCH', body }), (res) => { resolving.value = null; toast.show({ message: res?.others_visible ? t.value.resolvedOthers(res.others_visible) : t.value.resolved, type: 'success', duration: res?.others_visible ? 9000 : 4000 }) })
 
 watch(choosing, (p) => { if (p) read() })
 const off = [queue.onSent((photo) => { detail.value = withSent(detail.value, photo, props.orderId); if (!camera.value) read() }), queue.onHold((h) => { if (h.order_id === props.orderId) read() })]

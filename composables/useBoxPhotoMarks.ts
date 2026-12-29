@@ -1,4 +1,4 @@
-import { markText, openHolds, readDay } from '~/utils/boxPhotos'
+import { boxMark, markText, openHolds, readDay } from '~/utils/boxPhotos'
 
 /** The small "Sin fotos" mark of the shipping screens: today's orders and the last days', in one read. No answer = no marks:
  * a mark never holds back the screen it is on. */
@@ -13,6 +13,7 @@ export const useBoxPhotoMarks = () => {
     } catch (e) { console.error(e) }
   }
   onMounted(refresh)
-  return { refresh, mark: (orderId: number | string | undefined) => { const o = orders.value.get(Number(orderId)); return o ? markText(o, language.value) : null },
+  const box = (orderId: number | string | undefined, boxId: number) => { const o = orders.value.get(Number(orderId)); return o ? boxMark(o, Number(boxId), language.value) : null }
+  return { refresh, box, mark: (orderId: number | string | undefined) => { const o = orders.value.get(Number(orderId)); return o ? markText(o, language.value) : null },
     red: (orderId: number | string | undefined) => { const o = orders.value.get(Number(orderId)); return !!o && openHolds(o).length > 0 } }
 }

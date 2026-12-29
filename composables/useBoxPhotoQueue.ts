@@ -3,7 +3,7 @@ import { errorText } from '~/utils/boxPhotos'
 import type { ReadyPhoto } from '~/utils/boxPhotoImage'
 
 // One queue for the whole app (client only): photos keep going up while the person moves to another screen.
-type Target = { order_id: number, order_number: string, customer: string, box_number: number | null, box_label?: string | null }
+type Target = { order_id: number, order_number: string, customer: string, box_number: number | null, box_label?: string | null, box_ref?: string | null }
 type Sent = (photo: any, p: QueuedPhoto) => void
 
 const photos = shallowRef<(QueuedPhoto & { sending: boolean })[]>([])
@@ -36,6 +36,7 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
         if (p.box_number != null) f.append('box_number', String(p.box_number))
         // the box as it was called here: if the order was billed again meanwhile, the API finds the same box under its new number
         if (p.box_number != null && p.box_label) f.append('box_label', p.box_label)
+        if (p.box_number != null && p.box_ref) f.append('box_ref', p.box_ref)
         // it is the proof of a "no se puede enviar" still on this phone: the customer must not see it in between
         if (queue!.holds().some((h) => h.photos.some((x) => x.id === p.id))) f.append('for_hold', '1')
         f.append('client_id', p.id)
@@ -88,7 +89,7 @@ export const useBoxPhotoQueue = () => {
     add(to: Target, photo: ReadyPhoto, source: 'app' | 'admin') {
       try { void navigator.storage?.persist?.() } catch {} // ask the phone not to clear it when space runs low
       return ready().add({
-        id: newId(), order_id: to.order_id, order_number: to.order_number, customer: to.customer, box_number: to.box_number, box_label: to.box_label || null,
+        id: newId(), order_id: to.order_id, order_number: to.order_number, customer: to.customer, box_number: to.box_number, box_label: to.box_label || null, box_ref: to.box_ref || null,
         taken_at: photo.taken_at, source, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, mime: photo.mime, size: photo.bytes.byteLength, thumb: photo.thumb, at: Date.now(),
       }, { file: photo.bytes, ...(photo.preview ? { preview: photo.preview } : {}) })
     },
