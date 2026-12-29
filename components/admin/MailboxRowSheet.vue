@@ -86,9 +86,9 @@ watch(() => !!props.row, (isOpen) => { if (isOpen) note.value = '' })
 
 const t = computed(() => (props.lang === 'es'
   ? { title: 'Paquete', close: 'Cerrar', photo: 'Foto de la etiqueta', openPhoto: 'Abrir la foto', number: 'Número de rastreo', noNumber: 'Sin número', copy: 'Copiar', openChapter: 'Ver su recolección', undo: 'Deshacer', what: '¿Qué pasó con este paquete?', same: '¿Es el mismo paquete?', note: 'Nota (opcional)', yes: 'Sí, es el mismo', no2: 'No es el mismo', ifNot: 'Si no es el mismo, el que avisó el buzón queda como faltante.', notSameNote: (n) => `No es el mismo que ${n}`, theirs: 'El buzón avisó', ours: 'La etiqueta dice',
-      announced: 'Avisado', scanned: 'Escaneado', name: 'Nombre', message: 'Mensaje', by: 'Resuelto', noteK: 'Nota', no: 'No' }
+      announced: 'Avisado', scanned: 'Escaneado', inTijuana: 'En Tijuana', name: 'Nombre', message: 'Mensaje', by: 'Resuelto', noteK: 'Nota', no: 'No' }
   : { title: 'Package', close: 'Close', photo: 'Label photo', openPhoto: 'Open the photo', number: 'Tracking number', noNumber: 'No number', copy: 'Copy', openChapter: 'See its pickup', undo: 'Undo', what: 'What happened to this package?', same: 'Is it the same package?', note: 'Note (optional)', yes: 'Yes, it is the same', no2: 'No, it is another one', ifNot: 'If it is another one, the package the PO box announced counts as missing.', notSameNote: (n) => `Not the same as ${n}`, theirs: 'The PO box announced', ours: 'The label says',
-      announced: 'Announced', scanned: 'Scanned', name: 'Name', message: 'Message', by: 'Resolved', noteK: 'Note', no: 'No' }))
+      announced: 'Announced', scanned: 'Scanned', inTijuana: 'In Tijuana', name: 'Name', message: 'Message', by: 'Resolved', noteK: 'Note', no: 'No' }))
 const status = computed(() => rowStatus(shown.value, props.lang, props.chapter))
 const help = computed(() => rowHelp(shown.value, props.lang, props.chapter))
 const pair = computed(() => {
@@ -107,6 +107,7 @@ const facts = computed(() => {
   return [
     [t.value.announced, r.notice ? whenText(r.notice.received_at, L) : t.value.no],
     [t.value.scanned, r.scan ? whenText(r.scan.created_at, L) : t.value.no],
+    r.tijuana && [t.value.inTijuana, whenText(r.tijuana.created_at, L)],
     r.recipient_name && [t.value.name, r.recipient_name],
     r.notice?.text && !pair.value && [t.value.message, r.notice.text],
     r.resolution && [t.value.by, [whenText(r.resolution.at, L), r.resolution.by].filter(Boolean).join(' · ')],

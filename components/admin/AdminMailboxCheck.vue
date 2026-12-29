@@ -162,7 +162,7 @@
           <details v-if="index.unresolved?.charged_gap" :open="!flags?.length" class="group mb-4 overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
             <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 [&::-webkit-details-marker]:hidden">{{ t.chargedGap(index.unresolved.charged_gap) }}<ChevronDownIcon class="h-5 w-5 shrink-0 group-open:rotate-180" aria-hidden="true" /></summary>
             <NuxtLink v-for="c in gapChapters" :key="c.key" :to="{ query: { c: c.key } }" class="flex min-h-[52px] items-center gap-3 border-t border-gray-100 px-4 text-sm hover:bg-gray-50">
-              <span class="min-w-0 flex-1 py-2"><b class="block font-semibold text-gray-900">{{ days.get(c.key) }}</b><span class="tabular-nums text-gray-600">{{ t.chargedVs(c.counts.charged, c.counts.scanned) }}</span></span>
+              <span class="min-w-0 flex-1 py-2"><b class="block font-semibold text-gray-900">{{ days.get(c.key) }}</b><span class="tabular-nums text-gray-600">{{ t.chargedVs(c.counts.charged, c.counts.scanned) }}<template v-if="c.counts.in_tijuana"> · Tijuana {{ c.counts.in_tijuana }}</template></span></span>
               <b class="text-base tabular-nums text-red-700">+{{ chargeGap(c) }}</b><ChevronRightIcon class="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
             </NuxtLink>
           </details>
@@ -451,7 +451,7 @@ const showBlank = ref(false)
 const blankLabel = computed(() => `${t.value.blank(blankRows.value.length)}, ${t.value.range(dayText(blankRows.value[0].notice.received_at, lang.value), dayText(blankRows.value.at(-1).notice.received_at, lang.value))}`)
 watch(() => chapter.value?.key, (k) => { showBlank.value = false; if (k) seg.value = firstSegment(lists.value) }, { immediate: true })
 watch(lists, (l) => { if (l.length && !l.some((s) => s.key === seg.value)) seg.value = firstSegment(l) })
-const segColour = (s) => (!s.rows.length || seg.value !== s.key && s.key === 'done' ? '' : { missing: 'text-red-700', review: 'text-amber-800', unannounced: 'text-amber-800', done: 'text-green-700' }[s.key])
+const segColour = (s) => (!s.rows.length || seg.value !== s.key && s.key === 'done' ? '' : { missing: 'text-red-700', review: 'text-amber-800', unannounced: 'text-amber-800', tijuana: 'text-primary-600', done: 'text-green-700' }[s.key])
 const moveSeg = (d) => {
   const i = lists.value.findIndex((s) => s.key === seg.value)
   seg.value = lists.value[(i + d + lists.value.length) % lists.value.length].key

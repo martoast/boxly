@@ -6,22 +6,24 @@
 import { WAREHOUSE_TZ, addDays, startOfWarehouseDay, warehouseDay } from './warehouseTime.ts'
 
 type Lang = 'es' | 'en'
-type Tone = 'red' | 'amber' | 'green' | 'gray'
+type Tone = 'red' | 'amber' | 'green' | 'gray' | 'blue'
 type RowStatus = 'matched' | 'probable' | 'missing' | 'unannounced' | 'late' | 'duplicate_notice' | 'unreadable_notice'
-  | 'unreadable_scan' | 'duplicate_scan' | 'resolved' | 'recent' | 'waiting'
+  | 'unreadable_scan' | 'duplicate_scan' | 'in_tijuana' | 'resolved' | 'recent' | 'waiting'
 type Reason = 'found' | 'not_ours' | 'returned' | 'with_po_box' | 'lost' | 'duplicate' | 'other'
 type Pickup = { id: number, picked_up_at: string, charged_count: number | null, charged_amount_cents: number | null,
   charged_derived?: number | null, gap_settled?: number | null, gap_note?: string | null, note: string | null, source: string,
-  announced?: number, found?: number | null, missing?: string[] } // announced since the receipt before; found: how many of those were scanned, when they have numbers
+  announced?: number, found?: number | null, missing?: string[], in_tijuana?: number } // announced since the receipt before; found: how many of those were scanned, when they have numbers
 type Counts = { announced: number, charged: number | null, scanned: number, matched: number, missing: number, unannounced: number,
-  probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number, receipts_missing?: number }
+  probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number, receipts_missing?: number, in_tijuana?: number }
 type Chapter = { key: string, state: 'open' | 'to_scan' | 'closed', level: 'red' | 'amber' | 'ok' | 'pending' | 'no_data', mode: 'tracking' | 'counts',
   from: string | null, to: string | null, first_scan_at: string | null, last_scan_at: string | null, scanned_by: string | null, pickups: Pickup[], counts: Counts,
   reasons?: string[] } // why it is not right, the worst first (the API's words)
 type Row = { id: string, status: RowStatus, tracking: string | null, carrier: string | null, recipient_name: string | null, image_url: string | null,
   notice: { id: number, received_at: string, text: string | null, tracking?: string | null } | null, scan: { id: number, created_at: string, tracking?: string | null } | null, late_chapter: string | null,
+  tijuana?: { id: number, created_at: string } | null, // San Diego did not scan it; Tijuana did
+ 
   resolution: { id: number, reason: Reason, note: string | null, by: string | null, at: string } | null, chapter_key: string }
-type SegmentKey = 'missing' | 'review' | 'unannounced' | 'next' | 'done' | 'waiting' | 'notices' | 'scans'
+type SegmentKey = 'missing' | 'review' | 'tijuana' | 'unannounced' | 'next' | 'done' | 'waiting' | 'notices' | 'scans'
 
 const isEs = (l: Lang) => l === 'es'
 const pk = (n: number, l: Lang) => `${n} ${isEs(l) ? (n === 1 ? 'paquete' : 'paquetes') : (n === 1 ? 'package' : 'packages')}`
@@ -124,11 +126,14 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
   const totals = totalsOnly(c)
   if (receipt === 'lost' && c.level !== 'red') facts.push(es ? 'No llegó el recibo' : 'The receipt never came', noReceipt)
   if (!totals && n.missing > 0) facts.push(es ? `${n.missing === 1 ? 'Falta' : 'Faltan'} ${pk(n.missing, lang)}` : `${pk(n.missing, lang)} missing`)
-  if (c.state === 'to_scan') facts.push(es ? 'No se ha escaneado ningún paquete' : 'No package has been scanned')
-  if (over > 0) facts.push(es ? `Cobraron ${over} más de los que escaneamos` : `Charged for ${over} more than we scanned`)
+  if (c.state === 'to_scan' && (c.reasons?.includes('not_scanned') ?? true)) facts.push(es ? 'No se ha escaneado ningún paquete' : 'No package has been scanned')
+  const crossed = n.in_tijuana || 0 // nothing is missing for it, and San Diego has to know it did not scan it
+  if (over > 0) facts.push(crossed ? (es ? `Cobraron ${over} más de los que llegaron` : `Charged for ${over} more than arrived`) : es ? `Cobraron ${over} más de los que escaneamos` : `Charged for ${over} more than we scanned`)
   const review = n.probable + n.unreadable // the "Por revisar" list
   if (!totals && !facts.length && review > 0) facts.push(es ? `${pk(review, lang)} por revisar` : `${pk(review, lang)} to check`)
   if (!totals && !facts.length && n.unannounced > 0) facts.push(es ? `${pk(n.unannounced, lang)} sin aviso` : `${pk(n.unannounced, lang)} not announced`)
+  if (crossed && !facts.length) facts.push(es ? `${pk(crossed, lang)} ${crossed === 1 ? 'llegó' : 'llegaron'} a Tijuana` : `${pk(crossed, lang)} reached Tijuana`, es ? `No se ${crossed === 1 ? 'escaneó' : 'escanearon'} en San Diego.` : 'Not scanned in San Diego.')
+  else if (crossed) facts.push(es ? `${pk(crossed, lang)} no se ${crossed === 1 ? 'escaneó' : 'escanearon'} en San Diego, pero ${crossed === 1 ? 'llegó' : 'llegaron'} a Tijuana` : `${pk(crossed, lang)} not scanned in San Diego, but reached Tijuana`)
   if (gap < 0) facts.push(es ? `Cobraron ${-gap} menos de los que escaneamos` : `Charged for ${-gap} fewer than we scanned`)
   if (receipt && c.level === 'red') facts.push(receipt === 'lost' ? (es ? 'No llegó el recibo.' : 'The receipt never came.') : (es ? 'Todavía no llega el recibo.' : 'The receipt is not here yet.'))
   if (c.level === 'ok') {
@@ -173,6 +178,7 @@ export function segmentOf(row: Row, c: Chapter | null): SegmentKey {
     case 'missing': return 'missing'
     case 'unannounced': return 'unannounced'
     case 'probable': case 'unreadable_notice': case 'unreadable_scan': return 'review'
+    case 'in_tijuana': return 'tijuana'
     case 'recent': return 'next' // maybe in the next pickup: nothing to answer yet
     case 'waiting': return 'waiting'
     default: return 'done'
@@ -186,19 +192,19 @@ export function segments(rows: Row[], c: Chapter): Segment[] {
   const by = new Map<SegmentKey, Row[]>()
   for (const r of rows) { const k = segmentOf(r, c); by.set(k, [...(by.get(k) || []), r]) }
   const always: SegmentKey[] = c.state === 'open' || stillToScan(c) ? ['waiting'] : totalsOnly(c) ? ['scans', 'notices'] : ['missing', 'unannounced', 'done']
-  const order: SegmentKey[] = ['missing', 'waiting', 'review', 'unannounced', 'scans', 'notices', 'next', 'done']
+  const order: SegmentKey[] = ['missing', 'waiting', 'review', 'unannounced', 'tijuana', 'scans', 'notices', 'next', 'done']
   return order.filter((k) => always.includes(k) || by.has(k))
     .map((key) => ({ key, rows: (by.get(key) || []).sort((a, b) => rowTime(a) - rowTime(b) || a.id.localeCompare(b.id)) }))
 }
 /** The list to open on: the first one with something to do, else the finished ones. */
 export function firstSegment(list: Segment[]): SegmentKey {
-  const todo = list.find((s) => s.rows.length && ['missing', 'review', 'unannounced', 'waiting'].includes(s.key))
+  const todo = list.find((s) => s.rows.length && ['missing', 'review', 'unannounced', 'tijuana', 'waiting'].includes(s.key))
   return (todo || list.find((s) => s.rows.length) || list[0]).key
 }
 
 export function segmentLabel(k: SegmentKey, lang: Lang, c: Chapter | null = null): string {
   if (k === 'waiting' && c && c.state !== 'open') return isEs(lang) ? 'Por escanear' : 'To scan'
-  const L: Record<SegmentKey, [string, string]> = { missing: ['Faltan', 'Missing'], review: ['Por revisar', 'To check'], unannounced: ['Sin aviso', 'No notice'],
+  const L: Record<SegmentKey, [string, string]> = { missing: ['Faltan', 'Missing'], review: ['Por revisar', 'To check'], tijuana: ['Tijuana', 'Tijuana'], unannounced: ['Sin aviso', 'No notice'],
     next: ['Próxima', 'Next'], done: ['Listos', 'Done'], waiting: ['Por recoger', 'To pick up'], notices: ['Avisos', 'Notices'], scans: ['Escaneados', 'Scanned'] }
   return L[k][isEs(lang) ? 0 : 1]
 }
@@ -221,6 +227,7 @@ export function rowStatus(row: Row, lang: Lang, c: Chapter | null = null): { ton
     case 'unreadable_scan': return { tone: 'amber', text: es ? 'Etiqueta sin número' : 'Label, no number' }
     case 'recent': return { tone: 'gray', text: es ? 'Quizá en la próxima' : 'Maybe next pickup' }
     case 'waiting': return { tone: 'gray', text: es ? 'Por recoger' : 'To pick up' }
+    case 'in_tijuana': return { tone: 'blue', text: (es ? 'Llegó a Tijuana' : 'Reached Tijuana') + (row.tijuana ? `, ${dayText(row.tijuana.created_at, lang)}` : '') }
     case 'late': return { tone: 'green', text: es ? 'Llegó después' : 'Arrived later' }
     case 'duplicate_notice': return { tone: 'green', text: es ? 'Aviso repetido' : 'Repeated notice' }
     case 'duplicate_scan': return { tone: 'green', text: es ? 'Foto repetida' : 'Repeated photo' }
@@ -239,6 +246,7 @@ export function rowHelp(row: Row, lang: Lang, c: Chapter | null = null): string 
     case 'unreadable_notice': return es ? 'El aviso llegó sin número, no se puede comparar solo.' : 'The notice came without a number, so it cannot be compared.'
     case 'unreadable_scan': return es ? 'No se leyó el número de la etiqueta. Corrígelo en Escaneo de etiquetas.' : 'The label number was not read. Fix it in Label scans.'
     case 'recent': return es ? 'Avisaron poco antes de la recolección: puede venir en la próxima.' : 'Announced just before the pickup: it may come in the next one.'
+    case 'in_tijuana': return es ? 'No se escaneó en San Diego, pero sí en Tijuana: no falta.' : 'It was not scanned in San Diego, but it was in Tijuana: it is not missing.'
     case 'late': return es ? 'No venía en esta recolección, pero ya se escaneó en otra.' : 'It was not in this pickup, but it was scanned in another one.'
     case 'duplicate_scan': return es ? 'Es otra foto de un paquete ya escaneado: cuenta una sola vez.' : 'It is another photo of a package already scanned: it counts once.'
     case 'duplicate_notice': return es ? 'El buzón avisó dos veces del mismo número.' : 'The PO box announced the same number twice.'
@@ -376,7 +384,8 @@ export function receiptFacts(p: Pickup, lang: Lang): string {
   const es = isEs(lang), charged = chargedOf(p), a = p.announced ?? 0
   return [charged == null ? (es ? 'falta lo cobrado' : 'charge not known') : es ? `${charged} ${charged === 1 ? 'cobrado' : 'cobrados'}` : `${charged} charged`,
     es ? `${a} ${a === 1 ? 'avisado' : 'avisados'}` : `${a} announced`,
-    p.found != null && (es ? `${p.found} ${p.found === 1 ? 'escaneado' : 'escaneados'}` : `${p.found} scanned`)].filter(Boolean).join(' · ')
+    p.found != null && (es ? `${p.found} ${p.found === 1 ? 'escaneado' : 'escaneados'}` : `${p.found} scanned`),
+    !!p.in_tijuana && (es ? `${p.in_tijuana} en Tijuana` : `${p.in_tijuana} in Tijuana`)].filter(Boolean).join(' · ')
 }
 /** Packages with something to do. An API that does not count the probable ones yet: the loaded pickups do. */
 export function openCount(i: Index | null | undefined): number {
