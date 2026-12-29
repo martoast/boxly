@@ -77,6 +77,16 @@ eq('a receipt is missing: one line', [two({ charged: null, receipts_missing: 1 }
   ['Falta 1 recibo de 2: no sabemos cuánto cobraron en total.', 'Falta 1 recibo de 2: cobraron eso o más.', 'Falta el recibo: no sabemos cuánto cobraron en total.', ''])
 eq('a receipt with only its amount has a count', [m.chargedOf({ charged_count: null, charged_derived: 12 }), m.chargedOf({ charged_count: 0, charged_derived: null }), m.chargedOf({ charged_count: null })], [12, 0, null])
 
+// receipts by email
+const paid = (level, reasons, c = {}, o = {}) => ch({ level, reasons, mode: 'counts', ...o }, { charged: null, ...c })
+eq('waiting for the receipt: gray, and nothing to type', [m.verdict(paid('pending', ['awaiting_receipt']), 'es'), m.needsCharge(paid('pending', ['awaiting_receipt'])), m.stillToScan(paid('pending', ['awaiting_receipt']))], [{ tone: 'gray', title: 'Esperando el recibo', facts: ['Llega solo, por correo. Con él sabemos si falta algún paquete.'] }, false, false])
+eq('it never came: amber, and that is the title', [m.verdict(paid('amber', ['announced_differs', 'no_receipt'], { announced: 12 }), 'es'), m.shortVerdict(paid('amber', ['no_receipt']), 'en').text], [{ tone: 'amber', title: 'No llegó el recibo', facts: ['No sabemos cuántos paquetes cobraron.', 'Avisaron de 2 más de los que escaneamos'] }, 'The receipt never came'])
+eq('one of two never came', m.verdict(paid('amber', ['no_receipt'], { receipts_missing: 1 }, { pickups: [{ id: 1, charged_count: 6 }, { id: 2, charged_count: null }] }), 'es').facts[0], 'Falta 1 recibo de 2: no sabemos cuánto cobraron en total.')
+eq('a missing package is still the title without a receipt', m.verdict(paid('red', ['missing', 'awaiting_receipt'], { missing: 2 }, { mode: 'tracking' }), 'es'), { tone: 'red', title: 'Faltan 2 paquetes', facts: ['Todavía no llega el recibo.'] })
+eq('an old pickup, from before the receipts: as it was', m.verdict(paid('amber', [], { announced: 12 }), 'es').title, 'Falta el conteo cobrado')
+eq('one notice more or less is normal', m.verdict(ch({ level: 'ok', reasons: [] }, { announced: 11 }), 'es').facts, ['Un aviso de más o de menos es normal.'])
+eq('each receipt of several', [m.receiptFacts({ charged_count: 9, announced: 9, found: null }, 'es'), m.receiptFacts({ charged_count: 1, announced: 2, found: 1 }, 'es'), m.receiptFacts({ charged_count: null, announced: 3, found: null }, 'en')], ['9 cobrados · 9 avisados', '1 cobrado · 2 avisados · 1 escaneado', 'charge not known · 3 announced'])
+
 // numbers
 eq('two numbers side by side: lined up at the end, the differing characters marked', m.compareNumbers('1Z0A3B', '1Z0A8B'), [[{ text: '1Z0A', differs: false }, { text: '3', differs: true }, { text: 'B', differs: false }], [{ text: '1Z0A', differs: false }, { text: '8', differs: true }, { text: 'B', differs: false }]])
 eq('one longer than the other', m.compareNumbers('9912345678', '12345678').map((x) => x.map((y) => [y.text, y.differs])), [[['99', true], ['12345678', false]], [['12345678', false]]])

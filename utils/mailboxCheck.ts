@@ -11,11 +11,13 @@ type RowStatus = 'matched' | 'probable' | 'missing' | 'unannounced' | 'late' | '
   | 'unreadable_scan' | 'duplicate_scan' | 'resolved' | 'recent' | 'waiting'
 type Reason = 'found' | 'not_ours' | 'returned' | 'with_po_box' | 'lost' | 'duplicate' | 'other'
 type Pickup = { id: number, picked_up_at: string, charged_count: number | null, charged_amount_cents: number | null,
-  charged_derived?: number | null, gap_settled?: number | null, gap_note?: string | null, note: string | null, source: string }
+  charged_derived?: number | null, gap_settled?: number | null, gap_note?: string | null, note: string | null, source: string,
+  announced?: number, found?: number | null, missing?: string[] } // announced since the receipt before; found: how many of those were scanned, when they have numbers
 type Counts = { announced: number, charged: number | null, scanned: number, matched: number, missing: number, unannounced: number,
   probable: number, late: number, duplicate: number, unreadable: number, resolved: number, charged_gap?: number, receipts_missing?: number }
 type Chapter = { key: string, state: 'open' | 'to_scan' | 'closed', level: 'red' | 'amber' | 'ok' | 'pending' | 'no_data', mode: 'tracking' | 'counts',
-  from: string | null, to: string | null, first_scan_at: string | null, last_scan_at: string | null, scanned_by: string | null, pickups: Pickup[], counts: Counts }
+  from: string | null, to: string | null, first_scan_at: string | null, last_scan_at: string | null, scanned_by: string | null, pickups: Pickup[], counts: Counts,
+  reasons?: string[] } // why it is not right, the worst first (the API's words)
 type Row = { id: string, status: RowStatus, tracking: string | null, carrier: string | null, recipient_name: string | null, image_url: string | null,
   notice: { id: number, received_at: string, text: string | null, tracking?: string | null } | null, scan: { id: number, created_at: string, tracking?: string | null } | null, late_chapter: string | null,
   resolution: { id: number, reason: Reason, note: string | null, by: string | null, at: string } | null, chapter_key: string }
@@ -73,9 +75,12 @@ export const chapterTime = (c: Pick<Chapter, 'pickups' | 'first_scan_at' | 'to' 
   return last?.picked_up_at ?? c.first_scan_at ?? c.to ?? c.from
 }
 
-/** Notices without numbers and no charge yet: nothing solid to compare with, so it is neither right nor wrong. */
-export const needsCharge = (c: Pick<Chapter, 'mode' | 'level' | 'state' | 'counts'> | null | undefined) =>
-  !!c && c.state === 'closed' && c.mode === 'counts' && c.level !== 'no_data' && c.counts.charged == null
+/** The receipt comes by email: still in its first day after the scans, or it never came. null: it is here, or nobody expects one. */
+export const receiptState = (c: Pick<Chapter, 'reasons'> | null | undefined): 'waiting' | 'lost' | null =>
+  c?.reasons?.includes('awaiting_receipt') ? 'waiting' : c?.reasons?.includes('no_receipt') ? 'lost' : null
+/** Notices without numbers and no charge, from before the receipts came by email: nothing solid to compare with, neither right nor wrong. */
+export const needsCharge = (c: Pick<Chapter, 'mode' | 'level' | 'state' | 'counts' | 'reasons'> | null | undefined) =>
+  !!c && !receiptState(c) && c.state === 'closed' && c.mode === 'counts' && c.level !== 'no_data' && c.counts.charged == null
 
 type Verdict = { tone: Tone, title: string, facts: string[] }
 export function verdict(c: Chapter, lang: Lang): Verdict {
@@ -107,9 +112,17 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
       facts: [es ? 'Con el número del recibo sabemos si falta algún paquete.' : 'The number on the receipt tells us if a package is missing.'] }
   }
 
+  const receipt = receiptState(c)
+  const noReceipt = receiptLine(c, lang) && c.pickups.length > 1 ? receiptLine(c, lang) : es ? 'No sabemos cuántos paquetes cobraron.' : 'We do not know how many packages they charged for.'
+  if (receipt === 'waiting' && c.level === 'pending') {
+    return { tone: 'gray', title: es ? 'Esperando el recibo' : 'Waiting for the receipt',
+      facts: [c.pickups.length > 1 ? noReceipt : es ? 'Llega solo, por correo. Con él sabemos si falta algún paquete.' : 'It arrives by itself, by email. It tells us if a package is missing.'] }
+  }
+
   // what is wrong with single packages is only named when nothing bigger is: the lists under it count each kind
   const facts: string[] = []
   const totals = totalsOnly(c)
+  if (receipt === 'lost' && c.level !== 'red') facts.push(es ? 'No llegó el recibo' : 'The receipt never came', noReceipt)
   if (!totals && n.missing > 0) facts.push(es ? `${n.missing === 1 ? 'Falta' : 'Faltan'} ${pk(n.missing, lang)}` : `${pk(n.missing, lang)} missing`)
   if (c.state === 'to_scan') facts.push(es ? 'No se ha escaneado ningún paquete' : 'No package has been scanned')
   if (over > 0) facts.push(es ? `Cobraron ${over} más de los que escaneamos` : `Charged for ${over} more than we scanned`)
@@ -117,7 +130,11 @@ export function verdict(c: Chapter, lang: Lang): Verdict {
   if (!totals && !facts.length && review > 0) facts.push(es ? `${pk(review, lang)} por revisar` : `${pk(review, lang)} to check`)
   if (!totals && !facts.length && n.unannounced > 0) facts.push(es ? `${pk(n.unannounced, lang)} sin aviso` : `${pk(n.unannounced, lang)} not announced`)
   if (gap < 0) facts.push(es ? `Cobraron ${-gap} menos de los que escaneamos` : `Charged for ${-gap} fewer than we scanned`)
+  if (receipt && c.level === 'red') facts.push(receipt === 'lost' ? (es ? 'No llegó el recibo.' : 'The receipt never came.') : (es ? 'Todavía no llega el recibo.' : 'The receipt is not here yet.'))
   if (c.level === 'ok') {
+    if (n.charged === n.scanned && Math.abs(n.announced - n.scanned) === 1 && !n.late && !n.resolved) {
+      return { tone: 'green', title: es ? 'Todo cuadra' : 'Everything adds up', facts: [es ? 'Un aviso de más o de menos es normal.' : 'One notice more or less is normal.'] }
+    }
     // late, repeated, settled or maybe-next packages: the totals differ and nothing is wrong
     return { tone: 'green', title: es ? 'Todo cuadra' : 'Everything adds up', facts: n.announced !== n.scanned ? [es ? 'Las diferencias ya tienen explicación.' : 'The differences are already explained.'] : [] }
   }
@@ -346,6 +363,13 @@ export function receiptLine(c: Chapter, lang: Lang): string {
   const what = all === 1 ? (es ? 'Falta el recibo' : 'The receipt is missing')
     : es ? `${n === 1 ? 'Falta 1 recibo' : `Faltan ${n} recibos`} de ${all}` : `${n} of ${all} receipts ${n === 1 ? 'is' : 'are'} missing`
   return `${what}: ${c.counts.charged != null ? (es ? 'cobraron eso o más.' : 'they charged that or more.') : (es ? 'no sabemos cuánto cobraron en total.' : 'we do not know the total charged.')}`
+}
+/** One receipt of several scanned together. Scanned only when its own notices say which packages they are. */
+export function receiptFacts(p: Pickup, lang: Lang): string {
+  const es = isEs(lang), charged = chargedOf(p), a = p.announced ?? 0
+  return [charged == null ? (es ? 'falta lo cobrado' : 'charge not known') : es ? `${charged} ${charged === 1 ? 'cobrado' : 'cobrados'}` : `${charged} charged`,
+    es ? `${a} ${a === 1 ? 'avisado' : 'avisados'}` : `${a} announced`,
+    p.found != null && (es ? `${p.found} ${p.found === 1 ? 'escaneado' : 'escaneados'}` : `${p.found} scanned`)].filter(Boolean).join(' · ')
 }
 /** Packages with something to do. An API that does not count the probable ones yet: the loaded pickups do. */
 export function openCount(i: Index | null | undefined): number {

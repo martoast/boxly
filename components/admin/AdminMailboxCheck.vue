@@ -7,9 +7,6 @@
           <p class="mt-1 hidden text-sm text-gray-500 sm:block">{{ t.subtitle }}</p>
         </div>
         <button v-if="searchTucked" type="button" class="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-gray-200 bg-white text-gray-700 sm:hidden" :aria-label="t.search" @click="openSearch"><MagnifyingGlassIcon class="h-5 w-5" /></button>
-        <button type="button" class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary-500 px-3.5 font-semibold text-white shadow-lg shadow-primary-500/20 hover:bg-primary-600" :aria-label="t.register" @click="registerPickup">
-          <PlusIcon class="h-5 w-5" /><span class="sm:hidden">{{ t.registerShort }}</span><span class="hidden sm:inline">{{ t.register }}</span>
-        </button>
       </div>
 
       <div class="mb-4 gap-4 sm:flex sm:items-center sm:justify-between">
@@ -75,7 +72,7 @@
                 <div v-for="n in numbers" :key="n.key" class="flex flex-col rounded-xl bg-white px-2 py-3 text-center ring-1 ring-black/5">
                   <dt class="text-xs font-semibold text-gray-600">{{ n.label }}</dt>
                   <dd class="mt-1 text-[32px] font-extrabold leading-none tabular-nums text-gray-900">{{ n.value ?? '—' }}</dd>
-                  <dd v-if="n.add && !needsCharge(chapter)" class="mt-auto"><button type="button" class="-mb-2 h-11 w-full text-[13px] font-semibold text-primary-600" @click="addCharge">{{ t.add }}</button></dd>
+                  <dd v-if="n.add && !needsCharge(chapter) && receiptState(chapter) !== 'waiting'" class="mt-auto"><button type="button" class="-mb-2 h-11 w-full text-[13px] font-semibold text-primary-600" @click="addCharge">{{ t.add }}</button></dd>
                   <dd v-else class="mt-1.5 text-xs font-semibold tabular-nums" :class="n.diff && !['green', 'gray'].includes(result.tone) ? (n.bad ? 'text-red-700' : 'text-amber-800') : 'text-gray-500'">{{ n.note }}</dd>
                 </div>
               </dl>
@@ -99,10 +96,16 @@
                 <span class="flex min-w-0 items-start gap-1.5 py-1.5"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span class="min-w-0 break-words text-gray-700"><b class="font-semibold text-gray-900">{{ t.explained(p.gap_settled) }}</b> {{ p.gap_note }}</span></span>
                 <button type="button" :disabled="saving" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="undoGap(p)">{{ t.undo }}</button>
               </li>
-              <li v-for="p in chapter.pickups" :key="p.id" class="flex min-h-[44px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm text-gray-600">
-                <span class="tabular-nums">{{ t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}<template v-if="chapter.pickups.length > 1"> · {{ chargedOf(p) == null ? t.noCharge : t.charged(chargedOf(p)) }}</template></span>
+              <!-- several receipts for one scanning: each with what was announced since the one before it -->
+              <li v-for="p in chapter.pickups" :key="p.id" class="flex min-h-[48px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm text-gray-600">
+                <span class="min-w-0 py-1.5 tabular-nums">
+                  <span :class="severalReceipts && 'font-semibold text-gray-900'">{{ p.source === 'receipt' ? t.receiptOf : t.pickedUp }} {{ whenText(p.picked_up_at, lang) }}</span>
+                  <span v-if="severalReceipts" class="block">{{ receiptFacts(p, lang) }}</span>
+                  <span v-if="severalReceipts && p.missing?.length" class="block break-words text-red-700">{{ t.missingOf }} <b v-for="(m, i) in p.missing" :key="m" class="font-mono">{{ i ? ', ' : '' }}…{{ splitTracking(m).tail }}</b></span>
+                </span>
                 <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openPickup(p, chapter)">{{ t.edit }}</button>
               </li>
+              <li v-if="severalReceipts && chapter.counts.scanned && chapter.pickups.some((p) => p.found == null)" class="bg-gray-50 px-4 py-3 text-sm text-gray-700"><b class="font-semibold text-gray-900">{{ t.together(chapter.counts.scanned) }}</b> {{ t.togetherWhy }}</li>
             </ul>
           </section>
 
@@ -185,8 +188,9 @@
                 <th class="w-6 sm:w-8" />
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
-              <tr v-for="c in index.chapters" :key="c.key" class="cursor-pointer hover:bg-gray-50" @click="navigateTo({ query: { c: c.key } })">
+            <tbody>
+              <template v-for="c in index.chapters" :key="c.key">
+              <tr class="cursor-pointer border-t border-gray-100 hover:bg-gray-50" @click="navigateTo({ query: { c: c.key } })">
                 <td class="py-2.5 pl-4">
                   <NuxtLink :to="{ query: { c: c.key } }" class="block font-semibold text-gray-900" @click.stop>{{ days.get(c.key) }}</NuxtLink>
                   <!-- runs on under the numbers instead of wrapping -->
@@ -196,6 +200,15 @@
                 <td class="hidden pl-6 sm:table-cell"><MailboxStatus :tone="short(c).tone">{{ short(c).text }}</MailboxStatus></td>
                 <td class="pr-2 sm:pr-3"><ChevronRightIcon class="h-4 w-4 text-gray-400" aria-hidden="true" /></td>
               </tr>
+              <!-- several receipts scanned together: one line each -->
+              <tr v-for="(p, i) in c.pickups.length > 1 ? c.pickups : []" :key="p.id" class="cursor-pointer text-[13px] tabular-nums text-gray-600 hover:bg-gray-50" @click="navigateTo({ query: { c: c.key } })">
+                <td class="whitespace-nowrap pl-6 sm:pl-8" :class="i === c.pickups.length - 1 ? 'pb-3' : 'pb-1'">{{ dayText(p.picked_up_at, lang) }}, {{ timeText(p.picked_up_at, lang) }}</td>
+                <td class="px-1 text-right align-top sm:px-4">{{ noNotices(c) ? '—' : p.announced ?? '—' }}</td>
+                <td class="px-1 text-right align-top sm:px-4">{{ chargedOf(p) ?? '—' }}</td>
+                <td class="px-1 text-right align-top sm:px-4">{{ p.found ?? (c.counts.scanned ? t.togetherShort : '—') }}</td>
+                <td class="hidden sm:table-cell" /><td />
+              </tr>
+              </template>
             </tbody>
           </table>
           <button v-if="nextBefore" type="button" :disabled="loadingMore" class="h-12 w-full border-t border-gray-100 text-sm font-semibold text-primary-600 disabled:opacity-50" @click="loadMore">{{ loadingMore ? t.loading : t.more }}</button>
@@ -205,6 +218,8 @@
         <p class="mt-4 flex flex-wrap items-center justify-center gap-x-2 text-center text-[13px]" :class="quietPoBox ? 'text-amber-800' : 'text-gray-500'">
           <span>{{ index.last_notice_at ? `${t.lastNotice} ${whenText(index.last_notice_at, lang)}` : t.neverNotice }}<template v-if="quietPoBox">. {{ t.quiet }}</template></span>
           <button v-if="!isEmployee && !(view === 'now' && !searching && blankMode)" type="button" class="h-11 px-1 font-semibold text-primary-600" @click="importing = true">{{ t.import }}</button>
+          <!-- the receipts come by themselves; this is for the one that does not -->
+          <button type="button" class="h-11 px-1 font-semibold text-primary-600" @click="registerPickup">{{ t.register }}</button>
         </p>
       </template>
     </div>
@@ -224,7 +239,7 @@
 <script setup>
 // Cuadre del buzón (Alex 2026-12-28): every package the PO box says it received, checked off against what San Diego scans.
 // Three views in the URL, so the phone's back button works: this pickup (default, ?c=<chapter>), ?v=history, ?v=flags.
-import { ChatBubbleLeftRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ChatBubbleLeftRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { CheckCircleIcon, CheckIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon } from '@heroicons/vue/20/solid'
 import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
@@ -232,7 +247,7 @@ import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
 import MailboxImportSheet from '~/components/admin/MailboxImportSheet.vue'
-import { awaitingPickup, chapterTime, chargeGap, chargedOf, dayText, difference, firstSegment, gapToExplain, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, receiptLine, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, stillToScan, timeText, verdict, whenText } from '~/utils/mailboxCheck'
+import { awaitingPickup, chapterTime, chargeGap, chargedOf, dayText, difference, firstSegment, gapToExplain, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, receiptFacts, receiptLine, receiptState, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, splitTracking, stillToScan, timeText, verdict, whenText } from '~/utils/mailboxCheck'
 import { visibleInterval } from '~/utils/sharedPoll'
 
 const { $customFetch } = useNuxtApp()
@@ -248,10 +263,10 @@ const lang = computed(() => (isEmployee.value ? 'en' : language.value))
 
 const STRINGS = {
   es: {
-    title: 'Cuadre del buzón', subtitle: 'Lo que avisó y cobró el buzón contra lo que escaneamos en San Diego', register: 'Registrar recolección', registerShort: 'Recolección',
+    title: 'Cuadre del buzón', subtitle: 'Lo que avisó y cobró el buzón contra lo que escaneamos en San Diego', register: 'Registrar recolección a mano', receiptOf: 'Recibo:', missingOf: 'Faltan', together: (n) => `Escaneados juntos: ${n}.`, togetherWhy: 'Los avisos no traen número, no se sabe cuáles son de cada recibo.', togetherShort: 'juntos', gone: 'Esa recolección ya no existe. Esta es la última.',
     now: 'Última', history: 'Anteriores', flags: 'Pendientes', loading: 'Cargando…', failed: 'No se pudo cargar', retry: 'Reintentar', offline: (h) => `Sin conexión. Datos de las ${h}`,
-    resultOf: 'Resultado de la recolección', announced: 'Avisados', charged: (n) => `${n} cobrados`, chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar', gapOf: (n) => `${n} ${n === 1 ? 'cobrado' : 'cobrados'} sin escanear`, explain: 'Ya explicado', explained: (n) => `${n} ${n === 1 ? 'cobrado sin escanear, explicado' : 'cobrados sin escanear, explicados'}:`, gapSaved: 'Cobro explicado', separate: 'Quedaron como dos paquetes distintos',
-    countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', countsOpen: 'Los avisos llegaron sin número de rastreo.', blank: (n) => `${n} ${n === 1 ? 'aviso' : 'avisos'} sin número`, range: (a, b) => (a === b ? `del ${a}` : `del ${a.split(' ').pop() === b.split(' ').pop() ? parseInt(a) : a} al ${b}`), pickedUp: 'Recogido', noCharge: 'falta lo cobrado', edit: 'Editar',
+    resultOf: 'Resultado de la recolección', announced: 'Avisados', chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar', gapOf: (n) => `${n} ${n === 1 ? 'cobrado' : 'cobrados'} sin escanear`, explain: 'Ya explicado', explained: (n) => `${n} ${n === 1 ? 'cobrado sin escanear, explicado' : 'cobrados sin escanear, explicados'}:`, gapSaved: 'Cobro explicado', separate: 'Quedaron como dos paquetes distintos',
+    countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', countsOpen: 'Los avisos llegaron sin número de rastreo.', blank: (n) => `${n} ${n === 1 ? 'aviso' : 'avisos'} sin número`, range: (a, b) => (a === b ? `del ${a}` : `del ${a.split(' ').pop() === b.split(' ').pop() ? parseInt(a) : a} al ${b}`), pickedUp: 'Recogido', edit: 'Editar',
     next: 'Para la próxima:', nextCount: (n) => `${n} ${n === 1 ? 'paquete avisado' : 'paquetes avisados'}`,
     emptyTitle: 'Todavía no hay nada que comparar', emptyHint: 'Cuando el buzón avise de un paquete o se escanee en San Diego, aparece aquí.',
     search: 'Buscar por los últimos dígitos', clear: 'Borrar búsqueda', found: (n) => (n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'No está en lo que ya buscamos'), dig: (n) => `Buscar en ${n} ${n === 1 ? 'recolección' : 'recolecciones'} más`, digging: 'Buscando…', searchedAll: (n) => `Se buscó en ${n} ${n === 1 ? 'recolección' : 'recolecciones'}. Para ir más atrás, carga más en Anteriores.`,
@@ -262,10 +277,10 @@ const STRINGS = {
     saved: 'Recolección guardada', removed: 'Recolección eliminada', undone: 'Quedó pendiente otra vez', undo: 'Deshacer', imported: (n) => `${n} ${n === 1 ? 'aviso guardado' : 'avisos guardados'}`, saveFailed: 'No se pudo guardar. Intenta de nuevo.',
   },
   en: {
-    title: 'PO box check', subtitle: 'What the PO box announced and charged, against what we scanned in San Diego', register: 'Register pickup', registerShort: 'Pickup',
+    title: 'PO box check', subtitle: 'What the PO box announced and charged, against what we scanned in San Diego', register: 'Register pickup by hand', receiptOf: 'Receipt:', missingOf: 'Missing', together: (n) => `Scanned together: ${n}.`, togetherWhy: 'The notices have no numbers, so nobody can tell which belong to each receipt.', togetherShort: 'together', gone: 'That pickup no longer exists. This is the latest one.',
     now: 'Latest', history: 'Earlier', flags: 'Pending', loading: 'Loading…', failed: 'Could not load', retry: 'Try again', offline: (h) => `No connection. Data from ${h}`,
-    resultOf: 'Pickup result', announced: 'Announced', charged: (n) => `${n} charged`, chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check', gapOf: (n) => `${n} charged, not scanned`, explain: 'Explain it', explained: (n) => `${n} charged, not scanned, explained:`, gapSaved: 'Charge explained', separate: 'They are now two different packages',
-    countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', countsOpen: 'The notices came without tracking numbers.', blank: (n) => `${n} ${n === 1 ? 'notice' : 'notices'} without a number`, range: (a, b) => (a === b ? a : `${a} to ${b}`), pickedUp: 'Picked up', noCharge: 'charge not entered', edit: 'Edit',
+    resultOf: 'Pickup result', announced: 'Announced', chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check', gapOf: (n) => `${n} charged, not scanned`, explain: 'Explain it', explained: (n) => `${n} charged, not scanned, explained:`, gapSaved: 'Charge explained', separate: 'They are now two different packages',
+    countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', countsOpen: 'The notices came without tracking numbers.', blank: (n) => `${n} ${n === 1 ? 'notice' : 'notices'} without a number`, range: (a, b) => (a === b ? a : `${a} to ${b}`), pickedUp: 'Picked up', edit: 'Edit',
     next: 'For the next one:', nextCount: (n) => `${n} ${n === 1 ? 'package announced' : 'packages announced'}`,
     emptyTitle: 'Nothing to compare yet', emptyHint: 'When the PO box announces a package or one is scanned in San Diego, it shows here.',
     search: 'Search by the last digits', clear: 'Clear search', found: (n) => (n ? `${n} ${n === 1 ? 'result' : 'results'}` : 'Not in what we searched so far'), dig: (n) => `Search ${n} more ${n === 1 ? 'pickup' : 'pickups'}`, digging: 'Searching…', searchedAll: (n) => `Searched ${n} ${n === 1 ? 'pickup' : 'pickups'}. To go further back, load more in Earlier.`,
@@ -325,7 +340,8 @@ const apply = ({ idx, key, det, fl }) => {
   const older = index.value.chapters.filter((c) => !fresh.has(c.key) && Date.parse(chapterTime(c)) < at)
   if (!older.length) nextBefore.value = idx.next_before || null
   index.value = { ...idx, chapters: [...idx.chapters, ...older] }
-  if (det) details.value = new Map(details.value).set(key, det)
+  // a link keeps working when its pickup's key has changed (p.. to s.. with the first scan): under the old key and the new one
+  if (det) details.value = new Map(details.value).set(key, det).set(det.chapter.key, det)
   if (fl) flags.value = fl.rows
   loadedAt.value = new Date().toISOString()
   stale.value = false
@@ -348,8 +364,7 @@ const load = async (quiet = false) => {
     else apply(next)
   } catch (e) {
     if (mine !== run) return
-    // a chapter's key changes when its pickup gets its first scan: an old link lands on the newest one
-    if (e?.status === 404 && route.query.c) return navigateTo({ query: {} }, { replace: true })
+    if (e?.status === 404 && route.query.c) { toast.show({ message: t.value.gone, type: 'info' }); return navigateTo({ query: {} }, { replace: true }) }
     if (loadedAt.value && (quiet || view.value === 'history' || (view.value === 'now' ? detail.value : flags.value))) stale.value = true
     else failed.value = (lang.value === 'es' ? 'Revisa la conexión e intenta de nuevo.' : 'Check the connection and try again.')
   } finally {
@@ -399,7 +414,8 @@ const loadMore = async () => {
 
 // ---- the pickup at a glance -------------------------------------------------------------------
 const result = computed(() => verdict(chapter.value, lang.value))
-const facts = computed(() => [...result.value.facts, needsCharge(chapter.value) || stillToScan(chapter.value) ? '' : receiptLine(chapter.value, lang.value)].filter(Boolean))
+const facts = computed(() => [...result.value.facts, needsCharge(chapter.value) || receiptState(chapter.value) || stillToScan(chapter.value) ? '' : receiptLine(chapter.value, lang.value)].filter(Boolean))
+const severalReceipts = computed(() => chapter.value?.pickups.length > 1)
 const short = (c) => shortVerdict(c, lang.value)
 const days = computed(() => pickupDays(index.value.chapters, lang.value, true))
 const rowDays = computed(() => pickupDays(index.value.chapters, lang.value)) // on a row: no weekday, it must fit in one line
