@@ -41,3 +41,7 @@ Contract: the API's /admin|employee/mailbox-check (one chapter per pickup; the A
 - Última starts, on a phone, with "Unos 12 por recoger" (toPickUp): the open chapter's notices, since the last receipt. A guide, so always "unos". Same line on the label-scans card.
 - Never a 0 when the notices stopped: 3 working days without one (noticesStale, now the alert email's own rule), or a last pickup that was charged and never announced.
 - Scanned and its receipt not here: the count starts at the first scan, and the small line says it may hold some already picked up.
+
+## Reached Tijuana (2026-12-29)
+- `in_tijuana`: San Diego did not scan it and Tijuana did (the API decides, whole numbers only). Its own list, "Llegó a Tijuana, 12 dic", nothing to settle. When it is all that is left, the pickup is amber and says so.
+- The API leaves the label's photo out for San Diego staff: the name is printed on it.

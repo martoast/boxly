@@ -130,6 +130,16 @@ eq('paid and not scanned yet: the receipt says where to start', pick(box(3, ch({
 eq('nothing scanned or paid yet', pick(box(7, null)), ['some', 'Unos 7 por recoger', 'Avisados hasta ahora'])
 eq('the card, in one line', [box(12), box(3, scannedToday({ level: 'pending', reasons: ['awaiting_receipt'] })), box(0, undefined, old)].map((i) => m.toPickUp(i, 'es', at4).short), ['Unos 12 por recoger', 'Unos 3 por recoger, falta un recibo', 'Sin avisos desde el 24 dic'])
 
+// it got to Tijuana
+const tj = row('n1', 'in_tijuana', { tijuana: { id: 9, created_at: '2026-12-12T22:00:00Z' } })
+eq('reached Tijuana: its own list and words, nothing to settle', [m.segmentOf(tj, ch()), m.segmentLabel('tijuana', 'es'), m.rowStatus(tj, 'es', ch()), m.rowStatus(tj, 'en', ch()).text, m.reasonsFor(tj, ch()), m.firstSegment(m.segments([tj, row('c2', 'matched')], ch()))], ['tijuana', 'Tijuana', { tone: 'blue', text: 'Llegó a Tijuana, 12 dic' }, 'Reached Tijuana, Dec 12', [], 'tijuana'])
+const crossed = (c, o = {}, l = 'es') => m.verdict(ch({ level: 'amber', reasons: ['not_scanned_in_san_diego'], ...o }, { charged: 13, announced: 13, charged_gap: 0, ...c }), l)
+eq('all that is left got to Tijuana', [crossed({ in_tijuana: 3 }), crossed({ in_tijuana: 1 }, {}, 'en')], [{ tone: 'amber', title: '3 paquetes llegaron a Tijuana', facts: ['No se escanearon en San Diego.'] }, { tone: 'amber', title: '1 package reached Tijuana', facts: ['Not scanned in San Diego.'] }])
+eq('never scanned here, all of it there', crossed({ in_tijuana: 13, scanned: 0 }, { state: 'to_scan' }).title, '13 paquetes llegaron a Tijuana')
+eq('one missing besides', crossed({ in_tijuana: 2, missing: 1, charged_gap: 1 }, { level: 'red', reasons: ['missing', 'charged_gap', 'not_scanned_in_san_diego'] }), { tone: 'red', title: 'Falta 1 paquete', facts: ['Cobraron 1 más de los que llegaron', '2 paquetes no se escanearon en San Diego, pero llegaron a Tijuana'] })
+eq('it is not asked for in the WhatsApp message', m.missingMessage([tj], 'es'), '')
+eq('a receipt of several', m.receiptFacts({ charged_count: 4, announced: 4, found: 1, in_tijuana: 2 }, 'es'), '4 cobrados · 4 avisados · 1 escaneado · 2 en Tijuana')
+
 // WhatsApp text
 eq('message', m.missingMessage([row('n1', 'missing'), row('n2', 'missing', { tracking: '9400100000000000123456', carrier: 'usps' }), row('n3', 'missing', { tracking: null }), row('c1', 'unannounced')], 'es', '2026-12-27T18:00:00Z'),
   'Hola, nos faltan 2 paquetes de la recolección del 27 dic. Nos avisaron que llegaron, pero no los tenemos:\n1. 1Z000AA10000000001 (UPS), avisado 26 dic\n2. 9400100000000000123456 (USPS), avisado 26 dic\n¿Pueden revisar, por favor? Gracias.')
