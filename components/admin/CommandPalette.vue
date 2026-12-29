@@ -91,6 +91,7 @@ const destinations = [
   { route: '/app/admin/packages', es: 'Paquetes', en: 'Packages', kw: 'packages paquetes tracking' },
   { route: '/app/admin/drop-off-receipts', es: 'Recibos de Entrega', en: 'Drop-off Receipts', kw: 'drop off dropoff receipts recibos entrega comprobante' },
   { route: '/app/admin/label-scans', es: 'Escaneo de etiquetas', en: 'Label scans', kw: 'label scans etiquetas escaneo llegadas bodega tracking guias fotos' },
+  { route: '/app/admin/mailbox-check', es: 'Cuadre del buzón', en: 'PO box check', kw: 'mailbox check buzon cuadre avisos cobrados recoleccion pickup po box faltan missing' },
   { route: '/app/admin/boxes', es: 'Cajas', en: 'Boxes', kw: 'boxes cajas' },
   { route: '/app/admin/customers', es: 'Clientes', en: 'Customers', kw: 'customers clientes users usuarios' },
   { route: '/app/admin/availability', es: 'Visitas en Persona', en: 'In-Person Trips', kw: 'shopping trips visitas presencial las americas' },

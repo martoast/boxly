@@ -1,0 +1,31 @@
+<template>
+  <!-- On the label-scans screen of San Diego: did the last PO box pickup add up? Shows nothing until there is an answer. -->
+  <NuxtLink v-if="last" :to="`/app${ns}/mailbox-check`" class="mb-5 flex min-h-[64px] items-center gap-3 rounded-2xl border bg-white p-4 shadow-sm hover:border-primary-200" :class="result.tone === 'red' ? 'border-red-200' : 'border-gray-100'">
+    <span class="min-w-0 flex-1">
+      <span class="block text-xs font-semibold text-gray-500">{{ es ? 'Cuadre del buzón' : 'PO box check' }} · {{ last.state === 'open' ? (es ? 'próxima recolección' : 'next pickup') : dayText(chapterTime(last), lang, true) }}</span>
+      <span class="mt-0.5 block"><MailboxStatus :tone="result.tone" class="!text-base">{{ result.text }}</MailboxStatus></span>
+      <span v-if="pending" class="mt-0.5 block text-[13px] text-gray-600">{{ es ? `${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} en total` : `${pending} pending in total` }}</span>
+    </span>
+    <span class="shrink-0 text-right text-[13px] tabular-nums text-gray-600"><b class="block text-lg font-extrabold leading-tight text-gray-900">{{ last.counts.scanned }}<template v-if="!noNotices(last)">/{{ last.counts.announced }}</template></b>{{ es ? 'escaneados' : 'scanned' }}</span>
+    <ChevronRightIcon class="h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+  </NuxtLink>
+</template>
+
+<script setup>
+import { ChevronRightIcon } from '@heroicons/vue/24/outline'
+import MailboxStatus from '~/components/admin/MailboxStatus.vue'
+import { chapterTime, dayText, noNotices, shortVerdict } from '~/utils/mailboxCheck'
+
+const props = defineProps({ ns: { type: String, required: true }, lang: { type: String, required: true } })
+const { $customFetch } = useNuxtApp()
+const data = ref(null)
+const es = computed(() => props.lang === 'es')
+const last = computed(() => data.value?.chapters?.[0] || (data.value?.open?.counts.announced ? data.value.open : null))
+const result = computed(() => shortVerdict(last.value, props.lang))
+const pending = computed(() => (data.value?.unresolved?.missing || 0) + (data.value?.unresolved?.unannounced || 0))
+const refresh = async () => {
+  try { data.value = await $customFetch(`${props.ns}/mailbox-check`, { query: { limit: 1 } }) } catch (e) { console.error(e) }
+}
+onMounted(refresh)
+defineExpose({ refresh })
+</script>

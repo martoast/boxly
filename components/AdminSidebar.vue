@@ -287,6 +287,7 @@ import {
   RectangleStackIcon,
   GlobeAmericasIcon,
   ShieldCheckIcon,
+  InboxArrowDownIcon,
 } from '@heroicons/vue/24/outline';
 
 const { $customFetch } = useNuxtApp();
@@ -314,6 +315,7 @@ const translations = {
   packages: { es: 'Paquetes', en: 'Packages' },
   dropOffReceipts: { es: 'Recibos de Entrega', en: 'Drop-off Receipts' },
   labelScans: { es: 'Escaneo de etiquetas', en: 'Label scans' },
+  mailboxCheck: { es: 'Cuadre del buzón', en: 'PO box check' },
   customers: { es: 'Clientes', en: 'Customers' },
   search: { es: 'Buscar', en: 'Search' },
   expenses: { es: 'Gastos', en: 'Expenses' },
@@ -348,6 +350,7 @@ const navItems = computed(() => [
   { route: '/app/admin/packages', icon: ArchiveBoxIcon, label: t.value.packages },
   { route: '/app/admin/drop-off-receipts', icon: ArchiveBoxArrowDownIcon, label: t.value.dropOffReceipts },
   { route: '/app/admin/label-scans', icon: QrCodeIcon, label: t.value.labelScans },
+  { route: '/app/admin/mailbox-check', icon: InboxArrowDownIcon, label: t.value.mailboxCheck },
   { route: '/app/admin/customers', icon: UsersIcon, label: t.value.customers },
   { route: '/app/admin/stores', icon: BuildingStorefrontIcon, label: t.value.storeBrands },
   { route: '/app/admin/categories', icon: TagIcon, label: t.value.storeCategories },

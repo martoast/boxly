@@ -2,7 +2,7 @@
   <div class="min-h-screen bg-gradient-to-br from-gray-50 via-white to-primary-50/20">
     <!-- Header -->
     <header class="bg-white/90 backdrop-blur-sm border-b border-gray-100 shadow-sm sticky top-0 z-10">
-      <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div :class="width" class="mx-auto px-4 h-14 flex items-center justify-between">
         <img src="/logo.svg" class="h-8 w-8" alt="Boxly" />
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-2">
@@ -21,15 +21,15 @@
       </div>
     </header>
 
-    <!-- Mau's three sections (Alex, 2026-10-08): the dashboard (scans + numbers), the customer
+    <!-- Mau's sections (Alex, 2026-10-08): the dashboard (scans + numbers), the PO box check, the customer
          map (full screen, its own page) and drop-offs -->
     <nav class="bg-white border-b border-gray-100">
-      <div class="max-w-2xl mx-auto px-4 flex gap-1">
+      <div :class="width" class="mx-auto px-2 sm:px-4 flex sm:gap-1">
         <NuxtLink
           v-for="tab in operatorTabs"
           :key="tab.route"
           :to="tab.route"
-          class="px-3 py-3 text-sm font-medium border-b-2 transition-colors"
+          class="px-2.5 sm:px-3 py-3 text-sm whitespace-nowrap font-medium border-b-2 transition-colors"
           :class="route.path.startsWith(tab.route) ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
         >
           {{ tab.label }}
@@ -37,7 +37,7 @@
       </div>
     </nav>
 
-    <main class="max-w-2xl mx-auto px-4 py-6">
+    <main :class="width" class="mx-auto px-4 py-6">
       <slot />
     </main>
 
@@ -50,6 +50,7 @@ const { $customFetch } = useNuxtApp()
 const userState = useState('user')
 const route = useRoute()
 const operatorTabs = useOperatorTabs()
+const width = computed(() => (route.meta.wide ? 'max-w-5xl' : 'max-w-2xl'))
 
 const userName = computed(() => userState.value?.name?.split(' ')[0] ?? 'Mau')
 const initials = computed(() => {

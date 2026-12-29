@@ -85,6 +85,9 @@
         </div>
       </div>
 
+      <!-- San Diego: did the last PO box pickup add up? -->
+      <MailboxCheckCard v-if="showMailbox" ref="mailboxCard" :ns="apiNs" :lang="isEmployee ? 'en' : 'es'" />
+
       <!-- At a glance: today / this week / this month / this year — tap one to open it below -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <button
@@ -284,6 +287,7 @@ import { prepareLabelPhoto, uploadCopy } from '~/utils/labelPhoto'
 import { labelReader } from '~/utils/labelReaderClient'
 import { createLimiter, withRetry, outboxPut, outboxDelete, outboxList, UPLOAD_PARALLEL, RETRY_DELAYS_MS } from '~/utils/labelUploadOutbox'
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
+import MailboxCheckCard from '~/components/admin/MailboxCheckCard.vue'
 import LabelOwnerCard from '~/components/admin/LabelOwnerCard.vue'
 import { trackingsFrom, trackingFrom, assignTracking } from '~/utils/labelTracking'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
@@ -390,6 +394,9 @@ const locationQuery = () => (!isEmployee.value && locationFilter.value ? { locat
 // Diego, and the old silent San Diego default mislabelled a whole Tijuana session). Not remembered between
 // visits on purpose: a San Diego day must not leak into the next Tijuana one.
 const scanLocation = ref('tijuana')
+// The PO box check is San Diego's: its own people, or an admin looking at San Diego
+const showMailbox = computed(() => (isEmployee.value ? myWarehouse.value === 'san_diego' : [locationFilter.value, scanLocation.value].includes('san_diego')))
+const mailboxCard = ref(null)
 const otherLoc = (s) => (s.location === 'tijuana' ? 'san_diego' : 'tijuana')
 
 // ---- period: today / week / month (warehouse days, San Diego time) -----------------------
@@ -518,7 +525,7 @@ watch(period, () => { hoverDay.value = null; stats.value = null; fetchScans(1); 
 onMounted(() => { fetchScans(1); fetchStats(); fetchQuick() })
 
 let statsTimer = null
-const refreshStatsSoon = () => { clearTimeout(statsTimer); statsTimer = setTimeout(() => { fetchStats(); fetchQuick() }, 1500) }
+const refreshStatsSoon = () => { clearTimeout(statsTimer); statsTimer = setTimeout(() => { fetchStats(); fetchQuick(); mailboxCard.value?.refresh() }, 1500) }
 
 // ---- expand / edit ----------------------------------------------------------------------
 const openId = ref(null)
