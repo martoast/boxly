@@ -325,8 +325,15 @@ export function fromLocalField(value: string): string | null {
   return new Date(t).toISOString()
 }
 
-/** The PO box has gone quiet: 3 days without a notice usually means the notices stopped arriving, not the packages. */
-export const noticesStale = (iso: string | null | undefined, now = Date.now()) => !!iso && now - Date.parse(iso) > 3 * 86_400_000
+/** The PO box has gone quiet: 3 of its working days (Monday to Saturday, San Diego) without a notice, like the alert email. */
+export function noticesStale(iso: string | null | undefined, now = Date.now()): boolean {
+  if (!iso) return false
+  const sunday = (ymd: string) => new Date(`${ymd}T12:00:00Z`).getUTCDay() === 0
+  let [day, time] = toLocalField(iso).split('T')
+  if (sunday(day)) time = '23:59' // a Sunday counts from its end
+  for (let left = 3; left > 0;) { day = addDays(day, 1); if (!sunday(day)) left-- }
+  return now >= Date.parse(fromLocalField(`${day}T${time}`)!)
+}
 
 // ---- a pickup finds its scans -----------------------------------------------------------------
 
@@ -375,6 +382,38 @@ export function receiptFacts(p: Pickup, lang: Lang): string {
 export function openCount(i: Index | null | undefined): number {
   const u = i?.unresolved || {}
   return (u.missing || 0) + (u.unannounced || 0) + (u.probable ?? (i?.chapters || []).reduce((a, c) => a + c.counts.probable, 0))
+}
+
+// ---- at the PO box counter --------------------------------------------------------------------
+
+type ToPickUp = { state: 'some' | 'none' | 'stopped', title: string, note: string, short: string }
+/**
+ * How many packages to ask for, before paying: what was announced since the last receipt. A guide, never an exact figure, and never a 0 when it is
+ * the notices that stopped. null: no notice has ever arrived, so there is nothing to go by. short: for the card, in one line.
+ */
+export function toPickUp(i: Index & { open: Chapter | null, last_notice_at: string | null }, lang: Lang, now = new Date()): ToPickUp | null {
+  if (!i.open || !i.last_notice_at) return null
+  const es = isEs(lang), n = i.open.counts.announced, last: Chapter | undefined = i.chapters[0]
+  // the last pickup was charged and none of it was announced, and nothing since: they had stopped already
+  const missed = n === 0 && !!last && last.level !== 'no_data' && last.counts.announced === 0 && (last.counts.charged ?? 0) > 1
+  if (missed || noticesStale(i.last_notice_at, now.getTime())) {
+    const day = dayText(i.last_notice_at, lang)
+    return { state: 'stopped', title: es ? `No han llegado avisos desde el ${day}.` : `No notices since ${day}.`, note: es ? 'Cuenta los paquetes en el mostrador.' : 'Count the packages at the counter.',
+      short: es ? `Sin avisos desde el ${day}` : `No notices since ${day}` }
+  }
+  if (!n) return { state: 'none', title: es ? 'Nada por recoger por ahora' : 'Nothing to pick up for now', note: es ? `Último aviso: ${whenText(i.last_notice_at, lang, now)}` : `Last notice: ${whenText(i.last_notice_at, lang, now)}`, short: es ? 'Nada por recoger por ahora' : 'Nothing to pick up for now' }
+
+  const title = n === 1 ? (es ? 'Más o menos 1 por recoger' : 'About 1 to pick up') : es ? `Unos ${n} por recoger` : `About ${n} to pick up`
+  // scanned, and nobody knows yet when it was paid: what was announced between the first scan and the payment may be in our hands already
+  if (last && !last.pickups.length && (receiptState(last) || (last.level === 'pending' && last.counts.scanned > 0))) {
+    const when = whenText(last.first_scan_at, lang, now)
+    return { state: 'some', title, note: es ? `Falta el recibo de lo escaneado ${when}: puede contar alguno que ya recogimos.` : `The receipt for what was scanned ${when} is not here yet: it may count some we already have.`,
+      short: `${title}, ${es ? 'falta un recibo' : 'a receipt is missing'}` }
+  }
+  const paid = last && [...last.pickups].sort((a, b) => Date.parse(a.picked_up_at) - Date.parse(b.picked_up_at)).pop()
+  const from = i.open.from ? ` (${whenText(i.open.from, lang, now)})` : ''
+  return { state: 'some', title, short: title, note: !last ? (es ? 'Avisados hasta ahora' : 'Announced so far')
+    : paid?.source === 'receipt' ? (es ? `Avisados desde el último recibo${from}` : `Announced since the last receipt${from}`) : es ? `Avisados desde la última recolección${from}` : `Announced since the last pickup${from}` }
 }
 
 // ---- the message for the PO box ---------------------------------------------------------------

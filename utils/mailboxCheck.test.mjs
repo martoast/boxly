@@ -105,7 +105,30 @@ eq('today / yesterday in San Diego', [m.whenText('2026-12-28T07:30:00Z', 'es', n
 const now = new Date('2026-12-28T20:00:00Z')
 eq('older than yesterday: only the day', ['2026-12-28T18:05:00Z', '2026-12-27T18:05:00Z', '2026-12-26T18:05:00Z', null].map((x) => m.shortWhen(x, 'es', now)), ['hoy, 10:05 a.m.', 'ayer, 10:05 a.m.', '26 dic', '—'])
 eq('two pickups on one day show the hour', [...m.pickupDays([ch({ key: 'a', first_scan_at: '2026-12-26T18:00:00Z' }), ch({ key: 'b', first_scan_at: '2026-12-26T23:00:00Z' }), prev, ch({ key: 'c', first_scan_at: '2026-12-24T18:00:00Z' })].filter((c) => c.key !== 's0'), 'es').values()], ['26 dic, 10:00 a.m.', '26 dic, 3:00 p.m.', '24 dic'])
+const quiet = (last, at) => m.noticesStale(last, Date.parse(at))
+eq('quiet: 3 working days, Sunday does not count, by San Diego time', [quiet('2026-12-24T23:00:00Z', '2026-12-28T22:59:00Z'), quiet('2026-12-24T23:00:00Z', '2026-12-28T23:01:00Z'), quiet('2026-12-23T23:00:00Z', '2026-12-26T23:01:00Z')], [false, true, true])
+eq('quiet: a Sunday counts from its end; the clock change moves nothing', [quiet('2026-12-27T20:00:00Z', '2026-12-30T20:30:00Z'), quiet('2026-12-27T20:00:00Z', '2026-12-31T08:00:00Z'), quiet('2027-03-11T23:00:00Z', '2027-03-15T21:59:00Z'), quiet('2027-03-11T23:00:00Z', '2027-03-15T22:01:00Z')], [false, true, false, true])
 eq('PO box quiet for 3 days', [m.noticesStale('2026-12-24T00:00:00Z', Date.parse('2026-12-28T00:00:00Z')), m.noticesStale('2026-12-27T00:00:00Z', Date.parse('2026-12-28T00:00:00Z')), m.noticesStale(null)], [true, false, false])
+
+// how many to pick up
+const at4 = new Date('2026-12-29T00:00:00Z'), R = { id: 1, picked_up_at: '2026-12-28T23:28:00Z', charged_count: 42, source: 'receipt' }
+const box = (n, last = ch({ pickups: [R] }), o = {}) => ({ open: ch({ key: 'open', state: 'open', level: 'pending', from: '2026-12-28T23:28:00Z' }, { announced: n }), chapters: last ? [last] : [], last_notice_at: '2026-12-28T23:50:00Z', ...o })
+const pick = (i, l = 'es') => { const p = m.toPickUp(i, l, at4); return p && [p.state, p.title, p.note] }
+eq('about 12, since the last receipt', [pick(box(12)), pick(box(12), 'en')], [['some', 'Unos 12 por recoger', 'Avisados desde el último recibo (hoy, 3:28 p.m.)'], ['some', 'About 12 to pick up', 'Announced since the last receipt (today, 3:28 PM)']])
+eq('one is a guide too', pick(box(1))[1], 'Más o menos 1 por recoger')
+eq('a visit typed by hand is not called a receipt, nor an old one without any', [pick(box(4, ch({ pickups: [{ ...R, source: 'manual' }] })))[2], pick(box(4, ch()))[2]], Array(2).fill('Avisados desde la última recolección (hoy, 3:28 p.m.)'))
+eq('truly none', pick(box(0)), ['none', 'Nada por recoger por ahora', 'Último aviso: hoy, 3:50 p.m.'])
+const old = { last_notice_at: '2026-12-24T18:00:00Z' }
+eq('notices stopped: never a number, never a 0', [pick(box(0, undefined, old)), pick(box(5, undefined, old))], Array(2).fill(['stopped', 'No han llegado avisos desde el 24 dic.', 'Cuenta los paquetes en el mostrador.']))
+const none = ch({ pickups: [R], level: 'red' }, { announced: 0, charged: 6 })
+eq('charged and none announced: they stopped before the 3 days', [pick(box(0, none))[0], pick(box(3, none))[0], pick(box(0, ch({ pickups: [R] }, { announced: 0, charged: 1 })))[0]], ['stopped', 'some', 'none'])
+eq('no notice ever', pick(box(0, undefined, { last_notice_at: null })), null)
+const scannedToday = (o) => ch({ first_scan_at: '2026-12-28T23:20:00Z', ...o }, { charged: null, announced: 40, scanned: 39 })
+eq('scanned and its receipt is not here: says what it may count twice', [scannedToday({ state: 'to_scan', level: 'pending' }), scannedToday({ level: 'pending', reasons: ['awaiting_receipt'] }), scannedToday({ level: 'red', reasons: ['missing', 'awaiting_receipt'] }), scannedToday({ level: 'amber', reasons: ['no_receipt'] })].map((c) => pick(box(3, c))[2]),
+  Array(4).fill('Falta el recibo de lo escaneado hoy, 3:20 p.m.: puede contar alguno que ya recogimos.'))
+eq('paid and not scanned yet: the receipt says where to start', pick(box(3, ch({ state: 'to_scan', level: 'pending', pickups: [R] }, { scanned: 0 })))[2], 'Avisados desde el último recibo (hoy, 3:28 p.m.)')
+eq('nothing scanned or paid yet', pick(box(7, null)), ['some', 'Unos 7 por recoger', 'Avisados hasta ahora'])
+eq('the card, in one line', [box(12), box(3, scannedToday({ level: 'pending', reasons: ['awaiting_receipt'] })), box(0, undefined, old)].map((i) => m.toPickUp(i, 'es', at4).short), ['Unos 12 por recoger', 'Unos 3 por recoger, falta un recibo', 'Sin avisos desde el 24 dic'])
 
 // WhatsApp text
 eq('message', m.missingMessage([row('n1', 'missing'), row('n2', 'missing', { tracking: '9400100000000000123456', carrier: 'usps' }), row('n3', 'missing', { tracking: null }), row('c1', 'unannounced')], 'es', '2026-12-27T18:00:00Z'),

@@ -36,3 +36,8 @@ Contract: the API's /admin|employee/mailbox-check (one chapter per pickup; the A
 - Several receipts scanned together: each with its date, charged and announced; its scanned and missing only when the notices have numbers, else "Escaneados juntos". Also as lines under the pickup in Anteriores.
 - "Registrar recolección a mano" is a link at the bottom: receipts come by themselves.
 - The alert mail links to ?c=p<pickup id>: it keeps opening the pickup when its key changes, and says so when the pickup is gone.
+
+## How many to pick up (2026-12-29, branch mailbox-to-pick-up)
+- Última starts, on a phone, with "Unos 12 por recoger" (toPickUp): the open chapter's notices, since the last receipt. A guide, so always "unos". Same line on the label-scans card.
+- Never a 0 when the notices stopped: 3 working days without one (noticesStale, now the alert email's own rule), or a last pickup that was charged and never announced.
+- Scanned and its receipt not here: the count starts at the first scan, and the small line says it may hold some already picked up.

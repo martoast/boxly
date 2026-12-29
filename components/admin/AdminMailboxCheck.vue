@@ -109,9 +109,11 @@
             </ul>
           </section>
 
-          <NuxtLink v-if="chapter.key !== 'open' && !route.query.c && index.open?.counts.announced" :to="{ query: { c: 'open' } }" class="flex max-sm:order-last min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 text-sm text-gray-700 hover:bg-gray-50">
-            <span><b class="font-semibold text-gray-900">{{ t.next }}</b> {{ t.nextCount(index.open.counts.announced) }}</span><ChevronRightIcon class="h-4 w-4 shrink-0 text-gray-400" />
-          </NuxtLink>
+          <!-- for whoever stands at the PO box counter: how many to ask for before paying. On a phone it comes first -->
+          <component :is="pickUpList ? NuxtLink : 'div'" v-if="pickUp && !route.query.c" :to="pickUpList ? { query: { c: 'open' } } : undefined" class="flex min-h-[60px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 max-sm:order-first" :class="pickUpList && 'hover:bg-gray-50'">
+            <span class="min-w-0"><b class="block font-extrabold leading-tight text-gray-900 tabular-nums" :class="pickUp.state === 'some' ? 'text-2xl sm:text-lg' : 'text-base'">{{ pickUp.title }}</b><span class="mt-0.5 block text-[13px] text-gray-600">{{ pickUp.note }}</span></span>
+            <ChevronRightIcon v-if="pickUpList" class="h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+          </component>
 
           <!-- the checklist of this pickup -->
           <div ref="listEl" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -241,13 +243,14 @@
 // Three views in the URL, so the phone's back button works: this pickup (default, ?c=<chapter>), ?v=history, ?v=flags.
 import { ChatBubbleLeftRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { CheckCircleIcon, CheckIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon } from '@heroicons/vue/20/solid'
+import { NuxtLink } from '#components'
 import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
 import MailboxImportSheet from '~/components/admin/MailboxImportSheet.vue'
-import { awaitingPickup, chapterTime, chargeGap, chargedOf, dayText, difference, firstSegment, gapToExplain, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, receiptFacts, receiptLine, receiptState, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, splitTracking, stillToScan, timeText, verdict, whenText } from '~/utils/mailboxCheck'
+import { awaitingPickup, chapterTime, chargeGap, chargedOf, dayText, difference, firstSegment, gapToExplain, hasDigits, missingMessage, needsCharge, noNotices, noticesStale, openCount, pickupDays, reasonLabel, receiptFacts, receiptLine, receiptState, resolutionTarget, searchReady, segmentLabel, segmentOf, segments, shortVerdict, splitTracking, stillToScan, timeText, toPickUp, verdict, whenText } from '~/utils/mailboxCheck'
 import { visibleInterval } from '~/utils/sharedPoll'
 
 const { $customFetch } = useNuxtApp()
@@ -267,7 +270,6 @@ const STRINGS = {
     now: 'Última', history: 'Anteriores', flags: 'Pendientes', loading: 'Cargando…', failed: 'No se pudo cargar', retry: 'Reintentar', offline: (h) => `Sin conexión. Datos de las ${h}`,
     resultOf: 'Resultado de la recolección', announced: 'Avisados', chargedLabel: 'Cobrados', scanned: 'Escaneados', add: 'Agregar', same: 'igual', against: 'Diferencia contra lo escaneado', addCharge: 'Agregar lo cobrado', chargeOpen: 'Hay un cobro por revisar', gapOf: (n) => `${n} ${n === 1 ? 'cobrado' : 'cobrados'} sin escanear`, explain: 'Ya explicado', explained: (n) => `${n} ${n === 1 ? 'cobrado sin escanear, explicado' : 'cobrados sin escanear, explicados'}:`, gapSaved: 'Cobro explicado', separate: 'Quedaron como dos paquetes distintos',
     countsMode: 'Los avisos llegaron sin número de rastreo: solo se comparan los totales, no paquete por paquete.', countsOpen: 'Los avisos llegaron sin número de rastreo.', blank: (n) => `${n} ${n === 1 ? 'aviso' : 'avisos'} sin número`, range: (a, b) => (a === b ? `del ${a}` : `del ${a.split(' ').pop() === b.split(' ').pop() ? parseInt(a) : a} al ${b}`), pickedUp: 'Recogido', edit: 'Editar',
-    next: 'Para la próxima:', nextCount: (n) => `${n} ${n === 1 ? 'paquete avisado' : 'paquetes avisados'}`,
     emptyTitle: 'Todavía no hay nada que comparar', emptyHint: 'Cuando el buzón avise de un paquete o se escanee en San Diego, aparece aquí.',
     search: 'Buscar por los últimos dígitos', clear: 'Borrar búsqueda', found: (n) => (n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'No está en lo que ya buscamos'), dig: (n) => `Buscar en ${n} ${n === 1 ? 'recolección' : 'recolecciones'} más`, digging: 'Buscando…', searchedAll: (n) => `Se buscó en ${n} ${n === 1 ? 'recolección' : 'recolecciones'}. Para ir más atrás, carga más en Anteriores.`,
     copyMissing: 'Copiar los que faltan para WhatsApp', copied: 'Copiado', copiedMessage: 'Mensaje copiado. Pégalo en el chat del buzón.',
@@ -281,7 +283,6 @@ const STRINGS = {
     now: 'Latest', history: 'Earlier', flags: 'Pending', loading: 'Loading…', failed: 'Could not load', retry: 'Try again', offline: (h) => `No connection. Data from ${h}`,
     resultOf: 'Pickup result', announced: 'Announced', chargedLabel: 'Charged', scanned: 'Scanned', add: 'Add', same: 'same', against: 'Difference against what was scanned', addCharge: 'Add the charged count', chargeOpen: 'There is a charge to check', gapOf: (n) => `${n} charged, not scanned`, explain: 'Explain it', explained: (n) => `${n} charged, not scanned, explained:`, gapSaved: 'Charge explained', separate: 'They are now two different packages',
     countsMode: 'The notices came without tracking numbers: only the totals are compared, not each package.', countsOpen: 'The notices came without tracking numbers.', blank: (n) => `${n} ${n === 1 ? 'notice' : 'notices'} without a number`, range: (a, b) => (a === b ? a : `${a} to ${b}`), pickedUp: 'Picked up', edit: 'Edit',
-    next: 'For the next one:', nextCount: (n) => `${n} ${n === 1 ? 'package announced' : 'packages announced'}`,
     emptyTitle: 'Nothing to compare yet', emptyHint: 'When the PO box announces a package or one is scanned in San Diego, it shows here.',
     search: 'Search by the last digits', clear: 'Clear search', found: (n) => (n ? `${n} ${n === 1 ? 'result' : 'results'}` : 'Not in what we searched so far'), dig: (n) => `Search ${n} more ${n === 1 ? 'pickup' : 'pickups'}`, digging: 'Searching…', searchedAll: (n) => `Searched ${n} ${n === 1 ? 'pickup' : 'pickups'}. To go further back, load more in Earlier.`,
     copyMissing: 'Copy the missing ones for WhatsApp', copied: 'Copied', copiedMessage: 'Message copied. Paste it in the PO box chat.',
@@ -435,6 +436,8 @@ const numbers = computed(() => {
     { key: 'scanned', label: t.value.scanned, value: n.scanned, note: '' },
   ]
 })
+const pickUp = computed(() => toPickUp(index.value, lang.value))
+const pickUpList = computed(() => index.value.open?.counts.announced > 0 && chapter.value?.key !== 'open') // there is a list to open
 const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))
 
 // ---- the checklist: opens on the list with something to do, then stays where the person is ----
