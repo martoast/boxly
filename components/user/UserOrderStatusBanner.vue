@@ -137,8 +137,10 @@ const banner = computed(() => {
     return { tone: 'pay', icon: ICON.card, title: t.value.depositRequiredTitle, desc: t.value.depositRequiredDesc, amount: money(o.deposit_amount, cur), cta: { kind: 'external', href: o.deposit_payment_link, label: t.value.payDeposit } }
   if (s === 'shipped')
     return { tone: 'ship', icon: ICON.plane, title: t.value.shippedTitle, desc: t.value.shippedDescription, badge: o.deposit_paid_at ? t.value.depositPaid : null, chip: t.value.inTransit }
-  if (s === 'awaiting_payment')
-    return { tone: 'pay', icon: ICON.coin, title: t.value.finalPaymentTitle, desc: t.value.finalPaymentDesc, amount: money(amountDue(o), cur), cta: o.payment_link ? { kind: 'external', href: o.payment_link, label: t.value.payBalance } : null }
+  if (s === 'awaiting_payment') {
+    const balance = o.deposit_paid_at || o.delivered_at // otherwise it is the one payment for the shipment, and nothing was delivered yet
+    return { tone: 'pay', icon: ICON.coin, title: balance ? t.value.finalPaymentTitle : t.value.payShippingTitle, desc: balance ? (o.delivered_at ? t.value.finalPaymentDesc : t.value.balanceDesc) : t.value.payShippingDesc, amount: money(amountDue(o), cur), cta: o.payment_link ? { kind: 'external', href: o.payment_link, label: balance ? t.value.payBalance : t.value.payShipping } : null }
+  }
   if (s === 'paid')
     return { tone: paidStage(o) === 'preparing' ? 'info' : 'success', icon: paidStage(o) === 'preparing' ? ICON.box : ICON.checkCircle, row: true, ...paidText(o, language.value === 'en' ? 'en' : 'es') }
   return null
@@ -168,6 +170,10 @@ const translations = {
   inTransit: { es: "En Tránsito", en: "In Transit" },
   finalPaymentTitle: { es: "Pago Final Requerido", en: "Final Payment Required" },
   finalPaymentDesc: { es: "Tu paquete fue entregado. Paga el saldo restante.", en: "Your package was delivered. Please pay the remaining balance." },
+  balanceDesc: { es: "Paga el saldo restante de tu orden.", en: "Please pay the remaining balance of your order." },
+  payShippingTitle: { es: "Pago Pendiente", en: "Payment Due" },
+  payShippingDesc: { es: "Paga el envío de tu orden.", en: "Pay for your order's shipping." },
+  payShipping: { es: "Pagar Envío", en: "Pay Shipping" },
   payBalance: { es: "Pagar Saldo", en: "Pay Balance" },
   readyPickupTitle: { es: "¡Listo para Recoger!", en: "Ready for Pickup!" },
   readyPickupDesc: { es: "Tu caja ya está en nuestra bodega de Tijuana, lista para que la recojas.", en: "Your box is at our Tijuana warehouse, ready for pickup." },
