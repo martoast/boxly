@@ -26,11 +26,20 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   const photo = ref('') // the photo of the package being asked about
   const packed = new Map<string, PackedLabel & { shotAt?: number }>()
   const sending = new Set<string>()
+  const thrown = new Set<string>() // photos of nothing: their upload may still be on its way
   let settles = 0 // answers so far: a count asked for before one of them is old
   const batch = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
   const remember = () => { try { state.value ? localStorage.setItem(MEMORY, S.pack(state.value)) : localStorage.removeItem(MEMORY) } catch {} }
-  const showPhoto = (blob: Blob | null) => { if (photo.value) URL.revokeObjectURL(photo.value); photo.value = blob ? URL.createObjectURL(blob) : '' }
+  let shown: string | null = null // whose photo it is
+  const showPhoto = (blob: Blob | null) => { if (photo.value) URL.revokeObjectURL(photo.value); photo.value = blob ? URL.createObjectURL(blob) : ''; shown = null }
+  /** A question at the end is about a box that is already in the pile: its photo, from this phone while it has it, else the API's. */
+  async function showKept(item: S.Item) {
+    showPhoto(null)
+    shown = item.id
+    const blob = packed.get(item.id)?.image || ((await outboxList()).find((e) => e.key === item.id)?.image)
+    if (blob && shown === item.id) { showPhoto(blob); shown = item.id }
+  }
 
   type NoClock<T> = T extends any ? Omit<T, 'now'> : never
   function send(e: NoClock<S.Event>) {
@@ -42,7 +51,10 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     state.value = r.state
     if (!quiet) remember()
     r.effects.forEach(run)
-    if (e.type !== 'look' && r.state.phase === 'aim' && photo.value) showPhoto(null)
+    const { phase, now: item, note } = r.state
+    if (phase === 'questions' && item && shown !== item.id) void showKept(item)
+    // kept while a tap on the name can still ask again
+    else if (e.type !== 'look' && photo.value && ((phase === 'aim' && !note?.item) || phase === 'end')) showPhoto(null)
   }
   function run(f: S.Effect) {
     if (f.do === 'signal') onSignal(f.kind)
@@ -50,6 +62,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     else if (f.do === 'save') { const p = packed.get(f.item.id); if (p) void upload(f.item.id, p) }
     else if (f.do === 'ask') void candidates(f.item)
     else if (f.do === 'answer') void answer(f.answer)
+    else if (f.do === 'drop') { thrown.add(f.id); packed.delete(f.id); void outboxDelete(f.id) }
   }
 
   // "Take the photo anyway": the next photo that has been read is taken, with or without a number
@@ -59,7 +72,9 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   // ---- a photo from the camera ------------------------------------------------------------------
   const codeOf = (barcodes: string[]) => assignTracking([null], trackingsFrom(barcodes))[0].pick?.tracking
   /** Straight from one label to the next, the first one never out of view: the camera asks whether this is a new one. */
-  const another = (barcodes: string[]) => { const code = codeOf(barcodes); return !!code && code !== state.value?.last?.key }
+  const another = (barcodes: string[]) => { if (stays()) return false; const code = codeOf(barcodes); return !!code && code !== state.value?.last?.key }
+  /** The package just done has no number yet and has not left the view. */
+  const stays = () => !!state.value?.last?.bare
   async function shot({ barcodes, image, turn }: { barcodes: string[], image: Blob, turn: number | null }, captureMs: number, byTime = false) {
     const s = state.value
     if (!s || !S.canShoot(s)) return
@@ -115,6 +130,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
         if (watched) settled = Date.now()
         if (row.duplicate) return void await outboxDelete(id)
         p.rows = res.data.map((r: any) => r.id)
+        if (thrown.has(id)) return void await outboxDelete(id)
         await keep(id, p)
       }
       // green_ms: from the photo to the answer on the screen, the number this step is judged by (label_scans.timing)
@@ -124,10 +140,11 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     } catch (e) { // after every try: it stays on the phone; the connection coming back, or opening the page, sends it
       console.error('[pickup] upload', e)
       if (retryable(e)) weak = true
+      if (thrown.has(id)) return void await outboxDelete(id)
       send({ type: 'dropped', id })
     } finally {
       sending.delete(id)
-      if (!state.value?.later.some((x) => x.id === id)) packed.delete(id)
+      if (!state.value?.later.some((x) => x.id === id) && state.value?.now?.id !== id) packed.delete(id)
     }
   }
 
@@ -142,7 +159,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     if (answering.has(a.scanId)) return // on its way already
     answering.add(a.scanId)
     try {
-      await withRetry(() => $customFetch(`${ns}/label-scans/${a.scanId}`, { method: 'PUT', body: a.body }), { sleep: nap.sleep, onRetry: () => { weak = true } })
+      await withRetry(() => $customFetch(`${ns}/label-scans/${a.scanId}`, a.remove ? { method: 'DELETE' } : { method: 'PUT', body: a.body }), { sleep: nap.sleep, onRetry: () => { weak = true } })
       alive()
     } catch (e) {
       if (retryable(e)) { weak = true; return } // still in the memory: sent when the connection is back
@@ -150,7 +167,9 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     } finally {
       answering.delete(a.scanId)
     }
-    send({ type: 'answered', scanId: a.scanId })
+    send({ type: 'answered', scanId: a.scanId, body: a.body })
+    const since = state.value?.answers.find((x) => x.scanId === a.scanId) // he changed it meanwhile
+    if (since) void answer(since)
   }
 
   /** What is still on the phone, sent again: after a reload, when the connection is back. */
@@ -161,6 +180,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
       if (s.later.length !== state.value.later.length) { state.value = s; remember() }
       const open = state.value.phase === 'ask' && entries.find((e) => e.key === state.value!.now?.id)
       if (open && !photo.value) showPhoto(open.image)
+      if (state.value.phase === 'questions' && state.value.now && shown !== state.value.now.id) void showKept(state.value.now)
       state.value.answers.forEach((a) => void answer(a))
       if (['ask', 'questions'].includes(state.value.phase) && !state.value.now?.candidates) void candidates(state.value.now!)
     }
@@ -191,7 +211,9 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   /** What the API says of this visit now; `asked`: settled() when it was asked. */
   const settled = () => settles
   const sync = (visit: Visit, asked: number) => { if (asked === settles && state.value?.visit === visit.id && state.value.phase !== 'saving') send({ type: 'sync', scanned: visit.scanned || 0, target: visit.counted }) }
-  const thanks = (ms = 2500) => { if (state.value) state.value = { ...state.value, note: { kind: 'thanks', until: Date.now() + ms } } }
+  const thanks = (ms = 2500) => { if (state.value) state.value = { ...state.value, note: { kind: 'thanks', at: Date.now(), until: Date.now() + ms } } }
+  /** The number he says he has changed: what the API was asked before that is old. */
+  const recounted = () => { settles++ }
   const forget = () => { state.value = null; showPhoto(null); remember() }
 
   let timer: any = null
@@ -199,5 +221,5 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   onMounted(() => { timer = setInterval(() => send({ type: 'tick' }), 100); window.addEventListener('online', onOnline) })
   onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('online', onOnline); showPhoto(null) })
 
-  return { state, now, photo, send, shot, another, wantAnyway, alive, sleep: nap.sleep, open, recover, resend, sync, settled, forget, thanks, warmReader, askCustomers }
+  return { state, now, photo, send, shot, another, stays, wantAnyway, alive, sleep: nap.sleep, open, recover, resend, sync, settled, recounted, forget, thanks, warmReader, askCustomers }
 }

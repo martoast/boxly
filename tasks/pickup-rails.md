@@ -27,3 +27,16 @@ Run for real (API on MySQL 8, built app, a live fake camera, two or three browse
 - Straight from one label to the next: up to 3 s (the camera waited to see the first one leave). Now it asks for the barcode after 0.7 s.
 - Chrome's toBlob waited for an idle moment: up to 0.85 s of nothing per photo.
 - "Move closer" counted from after the photo was read (5.2 s); now from when he showed it (2.7 s with an unreadable barcode: that is the barcode's own hard passes).
+
+## After the two reviews (2026-12-29)
+- [x] A double tap is one tap (nothing is taken on a screen that has just appeared, and until the tapping stops); "I'm done" is up beside the counter, only once something is scanned
+- [x] The team is told on Close, after 10 s (60 s when all is scanned) or when the phone is put away, not on the tap: "I found one" / "I have one more" until then
+- [x] One arrow at the top left, one step back, from the camera too while nothing is scanned; from the first question it is "started by mistake": nothing recorded, nobody told
+- [x] The clerk found only some: "Not all of them" goes to the number. The numbers for the clerk are a screen of their own
+- [x] A customer he chose can be changed with a tap on the name until the next label; two quick taps never answer two questions
+- [x] A photo of nothing: "Take it again" deletes it. A box saved without a number that is read afterwards gets that number instead of being one more
+- [x] The questions at the end are the same sheet over the photo of the label
+- [x] The clerk's step and number survive a reload; the phone never counts one more than the API; one question for one package
+- [x] Admin: how it ended is one line ("Escaneó 10 de 12, no encontró 2"); what he is picking up is not "por recoger" any more
+
+Changed from the approved design, for Alex to see: no bars and no "Count" / "Finish" on top; "Move closer" is plain text ("Hold still" when the label already fills the view) and the photo is the button; "I don't know" is a button and "Not a customer's" is at the top right.

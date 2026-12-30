@@ -9,7 +9,7 @@
         <button v-if="searchTucked" type="button" class="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-gray-200 bg-white text-gray-700 sm:hidden" :aria-label="t.search" @click="openSearch"><MagnifyingGlassIcon class="h-5 w-5" /></button>
       </div>
 
-      <MailboxVisitLive v-if="showVisits && view === 'now' && !route.query.c" :lang="lang" @finished="load(true)" />
+      <MailboxVisitLive v-if="showVisits && view === 'now' && !route.query.c" :lang="lang" @open="(v) => (openVisits = v)" @finished="load(true)" />
 
       <div class="mb-4 gap-4 sm:flex sm:items-center sm:justify-between">
         <nav class="flex rounded-xl bg-gray-200/70 p-1" :aria-label="t.title">
@@ -252,6 +252,7 @@ import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
 import MailboxVisitLive from '~/components/admin/MailboxVisitLive.vue'
 import MailboxVisitSteps from '~/components/admin/MailboxVisitSteps.vue'
+import { waitingMeanwhile } from '~/utils/pickupVisit'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
@@ -448,7 +449,11 @@ const numbers = computed(() => {
     { key: 'scanned', label: t.value.scanned, value: n.scanned, note: '' },
   ]
 })
-const pickUp = computed(() => toPickUp(index.value, lang.value))
+const openVisits = ref([]) // somebody is at the PO box: what he is picking up is not waiting any more
+const pickUp = computed(() => {
+  const i = index.value, n = i.open ? waitingMeanwhile(i.open.counts.announced, i.last_notice_at, openVisits.value) : 0
+  return n == null ? null : toPickUp(n === i.open?.counts.announced ? i : { ...i, open: { ...i.open, counts: { ...i.open.counts, announced: n } } }, lang.value)
+})
 const pickUpList = computed(() => index.value.open?.counts.announced > 0 && chapter.value?.key !== 'open') // there is a list to open
 const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))
 

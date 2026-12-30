@@ -16,7 +16,7 @@ import { firstName, visitShare, visitTitle } from '~/utils/pickupVisit'
 import { visibleInterval } from '~/utils/sharedPoll'
 
 const props = defineProps({ lang: { type: String, required: true } })
-const emit = defineEmits(['finished'])
+const emit = defineEmits(['finished', 'open'])
 const { $customFetch } = useNuxtApp()
 const es = computed(() => props.lang === 'es')
 const visits = ref([])
@@ -28,6 +28,7 @@ const load = async () => {
     const before = visits.value.length
     visits.value = [res.visit, ...(res.others || [])].filter(Boolean)
     mine.value = res.visit?.id ?? null
+    emit('open', visits.value)
     enabled.value = !!res.enabled
     if (visits.value.length < before) emit('finished') // its result is in the pickup below
   } catch (e) { console.warn('[mailbox] visit', e?.status) }

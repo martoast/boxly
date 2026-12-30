@@ -3,11 +3,8 @@
 .pk *{box-sizing:border-box;margin:0}
 .pk .s {display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:480px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 24px calc(30px + env(safe-area-inset-bottom));background:#fff;overflow-y:auto}
 .pk .top {display:flex;justify-content:space-between;align-items:center;height:36px;flex:none;font-size:15px;color:var(--mute);font-weight:600}
-.pk .dots {display:flex;gap:7px}
-.pk .dots i {width:28px;height:5px;border-radius:9px;background:#dfe5ec}
-.pk .dots i.d {background:var(--blue)}
+.pk .back {width:48px;height:48px;padding:11px;margin-left:-13px;border-radius:14px;background:none;color:var(--mute)}
 .pk .mid {flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:0}
-.pk .mid.high {justify-content:flex-start;padding-top:26px}
 .pk .num {font-size:172px;font-weight:800;letter-spacing:-9px;line-height:.92;font-variant-numeric:tabular-nums;margin-right:9px}
 .pk h1 {font-size:33px;line-height:1.14;letter-spacing:-.8px;font-weight:800;white-space:pre-line}
 .pk h1.big {font-size:42px}
@@ -21,7 +18,7 @@
 .pk .l {background:none;color:var(--mute);font-size:16px;font-weight:600;height:46px;margin-top:6px}
 .pk .menu {width:44px;height:44px;border-radius:14px;background:none;font-size:22px;color:var(--mute);margin-right:-10px}
 .pk .s.green {background:#15803d;color:#fff}
-.pk .s.green p {color:#d6f5e0}
+.pk .s.green p, .pk .s.green .l {color:#d6f5e0}
 .pk .s.green .b {background:#fff;color:#15803d}
 .pk .tick {width:132px;height:132px;border-radius:50%;background:#fff;display:grid;place-items:center;margin-bottom:30px;animation:pk-pop .35s ease-out}
 .pk .step {display:flex;align-items:center;gap:26px;margin-top:34px}
@@ -33,18 +30,17 @@
 .pk .card td {padding:9px 0;border-top:1px solid var(--line)}
 .pk .card td:last-child {text-align:right;font-weight:800}
 .pk .card tr:last-child td {font-size:25px;font-weight:800}
-.pk .card ul {margin-top:8px;max-height:22vh;overflow-y:auto;font:600 14px/1.75 ui-monospace,Menlo,monospace;word-break:break-all}
+.pk .numbers {flex:1;min-height:0;overflow-y:auto;margin-top:12px;padding:0;list-style:none;font-size:21px;font-variant-numeric:tabular-nums;color:var(--mute);overflow-wrap:anywhere}
+.pk .numbers li {padding:13px 0;border-top:1px solid var(--line)}
+.pk .numbers b {font-size:30px;font-weight:800;color:var(--ink);margin-left:5px}
 .pk .pick {background:#fff;color:var(--ink);border:2px solid var(--line);border-radius:20px;height:74px;text-align:left;padding:0 20px;font-size:21px;line-height:1.2;font-weight:700;margin-top:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk .pick:active {background:#f1f5f9}
 .pk .pick small {display:block;font-size:15px;color:var(--mute);font-weight:500;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
 .pk .pick.one {height:62px;font-size:19px}
-.pk .name {background:#f8fafc;border-radius:20px;padding:18px 20px;margin:22px 0 10px;width:100%;text-align:left}
-.pk .name small {color:var(--mute);font-size:15px}
-.pk .name b {display:block;font-size:26px;margin-top:4px;overflow-wrap:anywhere}
 .pk .whose {width:100%}
-.pk .whose:not(.sheet) {flex:1;display:flex;flex-direction:column}
-.pk .whose:not(.sheet) .links {margin-top:auto;padding-top:12px}
-.pk .whose:not(.sheet) h1 {text-align:center}
+.pk .corner {display:block;width:auto;height:40px;margin:-14px -4px 0 auto;padding:0 4px;background:none;color:var(--mute);font-size:15px;font-weight:600}
+.pk .two {display:flex;gap:12px;margin-bottom:-12px}
+.pk .two .l {flex:1;width:auto}
 .pk .find {display:flex;align-items:center;gap:6px;height:62px;border:2px solid var(--line);border-radius:20px;padding:0 18px;font-size:20px;color:var(--mute);margin-top:12px;background:#fff}
 .pk .find.on {border-color:var(--blue);color:var(--ink)}
 .pk .find input {flex:1;min-width:0;border:0;padding:0;background:none;font:inherit;font-size:20px;color:var(--ink);outline:none;box-shadow:none}
@@ -57,8 +53,6 @@
 .pk .sheet.typing {min-height:46%}
 .pk .sheet.typing .find {margin-top:0}
 .pk .sheet .l {margin-top:8px;height:40px}
-.pk .sheet .l.small {margin-top:-2px;height:36px;font-size:14px;margin-bottom:-12px}
-.pk .l.small {font-size:14px}
 .pk form .b {margin-top:14px}
 .pk .dark {background:#0b0f14;color:#fff;padding:0;position:relative;overflow:hidden}
 .pk .cam {position:absolute;inset:0;overflow:hidden}
@@ -74,6 +68,8 @@
 .pk .hud .n {font-size:58px;line-height:1.15;font-weight:800;letter-spacing:-2px;font-variant-numeric:tabular-nums}
 .pk .hud .n span {opacity:.62;font-size:34px;letter-spacing:-1px}
 .pk .hud .torch {position:absolute;right:18px;top:calc(32px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;background:#0006;color:#fff;padding:12px;pointer-events:auto}
+.pk .hud .back {position:absolute;left:10px;top:calc(30px + env(safe-area-inset-top));margin:0;color:#fff;pointer-events:auto}
+.pk .hud .done {position:absolute;right:16px;top:calc(100% - 40px);width:auto;height:48px;padding:0 14px;border-radius:14px;background:#0006;color:#fff;font-size:17px;font-weight:650;pointer-events:auto}
 .pk .hud .torch.on {background:#fde047;color:#111}
 .pk .bar {height:9px;background:#ffffff38;border-radius:9px;margin-top:10px;overflow:hidden}
 .pk .bar i {display:block;height:100%;background:#4ade80;border-radius:9px;transition:width .25s}
@@ -81,8 +77,12 @@
 .pk .got {display:inline-block;max-width:100%;background:#22c55e;color:#fff;font-weight:750;font-size:25px;line-height:1.35;padding:16px 28px;border-radius:99px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .pk .got.long {font-size:20px}
 .pk .got.again {background:#0284c7;font-size:20px;padding:12px 22px}
-.pk .got.closer {background:#f59e0b;color:#111;font-size:20px;padding:12px 22px}
+.pk .got.chosen {width:auto;padding:11px 28px}
+.pk .got.chosen small {display:block;font-size:15px;font-weight:600;text-decoration:underline;opacity:.9}
+.pk .say {color:#fff;font-size:30px;line-height:1.2;font-weight:800;letter-spacing:-.6px;margin:0 auto}
+.pk .foot .b {margin-top:18px}
 .pk .foot p {color:#fff;margin:16px auto 0;font-size:19px}
+.pk .foot p.say {font-size:30px;line-height:1.2;margin-top:0}
 .pk .foot .l {color:#cbd5e1}
 .pk .busy {display:inline-flex;gap:9px;height:66px;align-items:center}
 .pk .busy i {width:13px;height:13px;border-radius:50%;background:#fff;animation:pk-wait .5s ease-in-out infinite alternate}
@@ -95,7 +95,7 @@
 .pk .cover .sheet {position:relative;max-width:480px;width:100%}
 .pk .cover a {display:flex;align-items:center;text-decoration:none}
 @media (max-width: 370px) { .pk .step { gap: 12px } .pk .step button { width: 68px; height: 68px } }
-@media (max-height: 700px) { .pk .card { margin-top: 14px; padding: 14px 20px } .pk .card ul { max-height: 13vh } }
+@media (max-height: 700px) { .pk .card { margin-top: 14px; padding: 14px 20px } }
 @media (max-height: 640px) { .pk .num { font-size: 132px } .pk .step input { font-size: 104px; height: 100px } }
 @keyframes pk-pop { from { transform: scale(.6); opacity: 0 } }
 @keyframes pk-up { from { transform: translateY(40px); opacity: .4 } }

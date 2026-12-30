@@ -6,7 +6,8 @@ const V = 7
 /** A phone: the state, the clock, and every effect asked for. */
 function phone(target) {
   const p = { s: P.start(V, target, 0), t: 0, fx: [], n: 0,
-    send(e) { const r = P.next(p.s, { now: p.t, ...e }); p.s = r.state; p.fx.push(...r.effects); return r.effects },
+    send({ quick, ...e }) { if (!quick && ['pick', 'unknown', 'other', 'retake'].includes(e.type)) p.t += 500 // a person needs to read first
+      const r = P.next(p.s, { now: p.t, ...e }); p.s = r.state; p.fx.push(...r.effects); return r.effects },
     wait(ms) { for (const end = p.t + ms; p.t < end;) { p.t += 100; p.send({ type: 'tick' }) } },
     shoot(tracking, o = {}) { const id = `s${++p.n}`; p.send({ type: 'shot', id }); p.t += 900; p.send({ type: 'read', id, tracking, name: o.name ?? 'ANA E', anyway: o.anyway }); return id },
     saved(id, row = {}, more = {}) { p.t += 400; p.send({ type: 'saved', id, ...more, row: { id: 100 + p.n, tracking_number: `T${p.n}`, match_status: 'matched', customer: { id: 1, name: 'Ana Ejemplo' }, visit_id: V, ...row } }) },
@@ -112,7 +113,7 @@ test('two people: what the other one scans counts, what waits on this phone is n
 test('another phone, or a lost memory: the count is the API\'s, and its open questions come at the end', () => {
   const p = phone(3); p.send({ type: 'sync', scanned: 2, asks: [{ id: 44, recipient_name: 'Karla M', tracking_number: 'T44', candidates: [ANA] }] }); assert.equal(P.done(p.s), 2); assert.equal(P.questions(p.s), 1)
   p.send({ type: 'sync', scanned: 2, asks: [{ id: 44, recipient_name: 'Karla M', candidates: [ANA] }] }); assert.equal(P.questions(p.s), 1)
-  p.saved(p.shoot('T3'), { tracking_number: 'T3' }, { scanned: 3 }); p.wait(1000); assert.equal(p.s.phase, 'questions'); p.send({ type: 'pick', customer: ANA }); assert.equal(P.done(p.s), 3); assert.equal(p.s.phase, 'end')
+  p.saved(p.shoot('T3'), { tracking_number: 'T3' }, { scanned: 3 }); p.wait(1000); assert.equal(p.s.phase, 'questions'); p.send({ type: 'pick', customer: ANA }); p.wait(P.NEXT_ASK_MS); assert.equal(P.done(p.s), 3); assert.equal(p.s.phase, 'end')
   assert.deepEqual(p.did('answer')[0].answer, { scanId: 44, body: { user_id: 1, needs_check: false } })
 })
 test('no signal: kept after 3 s, "Saved", counted, he goes on; the late answer changes nothing', () => {
@@ -133,8 +134,8 @@ test('no signal: what needs a person is asked at the end, one by one, before the
   p.saved(a, { id: 1, tracking_number: 'T1', match_status: 'ambiguous', candidates: [ANA] }); assert.equal(p.s.phase, 'aim')
   p.saved(b, { id: 2, tracking_number: 'T2', match_status: 'none' }); p.ok('T3')
   assert.equal(p.did('end').length, 0); p.wait(1000); assert.equal(p.s.phase, 'questions'); assert.equal(P.questions(p.s), 2)
-  p.send({ type: 'pick', customer: ANA }); assert.equal(P.questions(p.s), 1); assert.equal(p.s.now.scanId, 2); assert.equal(p.did('ask').length, 1); assert.equal(p.did('end').length, 0)
-  p.send({ type: 'unknown' }); assert.equal(p.s.phase, 'end'); assert.deepEqual(p.did('end'), [{ do: 'end', result: 'complete', left: 0 }]); assert.equal(P.done(p.s), 3)
+  p.send({ type: 'pick', customer: ANA }); assert.equal(p.s.now, null); assert.equal(p.s.note.name, 'Karla Modelo'); p.wait(P.NEXT_ASK_MS); assert.equal(P.questions(p.s), 1); assert.equal(p.s.now.scanId, 2); assert.equal(p.did('ask').length, 1); assert.equal(p.did('end').length, 0)
+  p.send({ type: 'unknown' }); p.wait(P.NEXT_ASK_MS); assert.equal(p.s.phase, 'end'); assert.deepEqual(p.did('end'), [{ do: 'end', result: 'complete', left: 0 }]); assert.equal(P.done(p.s), 3)
 })
 test('no signal at the end: he is not held; a last moment, then done', () => {
   const p = phone(1), id = p.shoot('T1'); p.send({ type: 'dropped', id }); p.wait(1000); assert.equal(p.s.phase, 'wrap'); p.wait(P.WRAP_MS); assert.equal(p.s.phase, 'end'); assert.equal(P.drained(p.s), false)
@@ -148,7 +149,7 @@ test('target reached: the last ✓ is seen, then it ends by itself and the camer
   p.wait(P.LAST_MS + 100); assert.equal(p.s.phase, 'end'); assert.equal(p.did('end').length, 1); p.wait(1000); assert.equal(p.did('end').length, 1)
 })
 test('target reached by a question: it ends after the answer, not over it', () => {
-  const p = phone(1); p.saved(p.shoot('T1'), { match_status: 'none', candidates: [] }); p.wait(5000); assert.equal(p.s.phase, 'ask'); p.send({ type: 'pick', customer: ANA }); p.wait(1000); assert.equal(p.s.phase, 'end')
+  const p = phone(1); p.saved(p.shoot('T1'), { match_status: 'none', candidates: [] }); p.wait(5000); assert.equal(p.s.phase, 'ask'); p.send({ type: 'pick', customer: ANA }); p.wait(1000); assert.equal(p.s.phase, 'aim'); p.wait(P.CHOSEN_LAST_MS); assert.equal(p.s.phase, 'end') // a moment to see whom he chose
 })
 test('more than expected: the other person got there first; the one in hand is still settled and counted', () => {
   const p = phone(3); p.ok('T1'); const id = p.shoot('T9'); p.send({ type: 'sync', scanned: 3 }); assert.equal(p.s.phase, 'saving'); assert.equal(P.done(p.s), 3)
@@ -159,7 +160,7 @@ test('more than expected: they gave him more, the target goes up and scanning go
 })
 test("\"I can't find them\": ends with what is left, after its questions", () => {
   const p = phone(4), a = p.shoot('T1'); p.send({ type: 'dropped', id: a }); p.saved(a, { tracking_number: 'T1', match_status: 'none', candidates: [] }); p.ok('T2')
-  p.send({ type: 'finish' }); assert.equal(p.s.phase, 'questions'); p.send({ type: 'unknown' }); assert.deepEqual(p.did('end'), [{ do: 'end', result: 'left', left: 2 }])
+  p.send({ type: 'finish' }); assert.equal(p.s.phase, 'questions'); p.send({ type: 'unknown' }); p.wait(P.NEXT_ASK_MS); assert.deepEqual(p.did('end'), [{ do: 'end', result: 'left', left: 2 }])
 })
 test('reload in the middle: same count; a photo being read is taken again, one being saved is kept, a question is open again', () => {
   const p = phone(5); p.ok('T1'); p.send({ type: 'shot', id: 'r' }); p.reload(); assert.equal(p.s.phase, 'aim'); assert.equal(P.done(p.s), 1)
@@ -183,5 +184,75 @@ test('a call in the middle: what was being saved is kept, a read that never came
 })
 test('a read that fails is the same as an unreadable one: shoot again', () => {
   const p = phone(2); p.send({ type: 'shot', id: 'f' }); p.send({ type: 'read-failed', id: 'f' }); assert.equal(p.s.phase, 'aim'); assert.equal(p.did('again').length, 1); assert.notEqual(p.s.unread, null)
+})
+const LATER = (p, id, scanId, more = {}) => { p.send({ type: 'dropped', id }); p.saved(id, { id: scanId, tracking_number: `K${scanId}`, match_status: 'none', candidates: [ANA], ...more }) }
+test('two quick taps: the second one never answers a question he has not seen', () => {
+  const p = phone(2); LATER(p, p.shoot('T1'), 1); LATER(p, p.shoot('T2'), 2); p.wait(1000); assert.equal(p.s.phase, 'questions')
+  p.send({ type: 'pick', customer: ANA }); p.t += 120; p.send({ type: 'pick', customer: { id: 20, name: 'Otra' }, quick: true }); assert.equal(p.s.now, null); assert.equal(p.did('answer').length, 1)
+  p.wait(P.NEXT_ASK_MS); assert.equal(p.s.now.scanId, 2); p.t += 120; p.send({ type: 'pick', customer: { id: 20, name: 'Otra' }, quick: true }); assert.equal(p.did('answer').length, 1)
+  p.t += P.TAP_MS; p.send({ type: 'unknown', quick: true }); assert.deepEqual(p.did('answer').map((f) => f.answer.body), [{ user_id: 1, needs_check: false }, { needs_check: true }]); p.wait(800); assert.equal(p.s.phase, 'end')
+  const q = phone(3); q.saved(q.shoot('T1'), { match_status: 'none', candidates: [ANA] }); q.send({ type: 'pick', customer: ANA, quick: true }); assert.equal(q.s.phase, 'ask') // a tap meant for the camera screen
+})
+test('the wrong customer: a tap on the name asks again, until the next label is taken', () => {
+  const p = phone(3); p.saved(p.shoot('T1'), { match_status: 'none', candidates: [ANA] }); p.send({ type: 'pick', customer: { id: 9, name: 'Otra' } })
+  p.wait(5000); assert.equal(p.s.note.name, 'Otra'); p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'ask'); assert.equal(P.shown(p.s), 0); assert.equal(p.s.now.candidates[0].id, 1)
+  p.send({ type: 'pick', customer: ANA }); assert.equal(P.done(p.s), 1); assert.deepEqual(p.s.answers.map((a) => a.body.user_id), [1]) // the first one was not sent yet: only the right one is
+  p.send({ type: 'answered', scanId: 101, body: { user_id: 9 } }); assert.equal(p.s.answers.length, 1); p.send({ type: 'answered', scanId: 101, body: p.s.answers[0].body }); assert.equal(p.s.answers.length, 0)
+  p.send({ type: 'reopen' }); p.send({ type: 'unknown' }); assert.deepEqual(p.did('answer').at(-1).answer.body, { needs_check: true, user_id: null }) // taken off again
+  p.shoot('T2'); p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'saving')
+  p.saved(`s${p.n}`); p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'aim') // a sure one is not a choice of his
+})
+test('a photo of nothing: taken again, it was no package', () => {
+  const p = phone(3); p.ok('T1'); const id = p.shoot(null, { anyway: true }); p.saved(id, { tracking_number: null }, { scanned: 2 }); assert.equal(P.done(p.s), 2)
+  p.send({ type: 'retake' }); assert.equal(p.s.phase, 'aim'); assert.equal(P.done(p.s), 1); assert.equal(P.canShoot(p.s), true); assert.deepEqual(p.did('answer').at(-1).answer, { scanId: 102, body: {}, remove: true }); assert.equal(p.did('drop')[0].id, id); assert.equal(P.drained(p.s), false)
+  p.send({ type: 'sync', scanned: 2 }); assert.equal(P.done(p.s), 1) // the API still has it for a moment
+  p.send({ type: 'answered', scanId: 102 }); p.send({ type: 'sync', scanned: 1 }); assert.equal(P.done(p.s), 1)
+  p.saved(p.shoot('T3'), { match_status: 'none', candidates: [] }); p.send({ type: 'retake' }); assert.equal(p.s.phase, 'ask') // it has a number: it is a package
+})
+test('a photo of nothing kept without a signal: at the end it is thrown away and the camera is on again', () => {
+  const p = phone(1), id = p.shoot(null, { anyway: true }); LATER(p, id, 5, { tracking_number: null }); p.wait(1000); assert.equal(p.s.phase, 'questions'); p.send({ type: 'retake' }); assert.equal(p.s.phase, 'aim'); assert.equal(P.done(p.s), 0); assert.equal(P.canShoot(p.s), true)
+})
+test('one box is one package: its number read after it was saved without one goes on that row', () => {
+  const p = phone(2); p.saved(p.shoot(null, { anyway: true }), { tracking_number: null, recipient_name: 'Karla M' }); p.send({ type: 'pick', customer: ANA }); p.t += 700
+  p.shoot('T9', { name: 'KARLA M' }); assert.equal(P.done(p.s), 1); assert.equal(p.s.phase, 'aim'); assert.equal(p.did('save').length, 1); assert.deepEqual(p.s.seen, ['T9'])
+  assert.deepEqual(p.s.answers, [{ scanId: 101, body: { user_id: 1, tracking_number: 'T9', needs_check: false } }]) // with the customer, which had not been sent yet
+  p.t += 9000; p.shoot('T9'); assert.equal(p.s.note.kind, 'again'); assert.equal(P.done(p.s), 1)
+})
+test('one box is one package: still there and still unreadable, nothing is said; "I don\'t know" stays the team\'s with its number', () => {
+  const p = phone(3); p.saved(p.shoot(null, { anyway: true, name: null }), { tracking_number: null, recipient_name: null }); p.send({ type: 'unknown' }); p.send({ type: 'answered', scanId: 101 })
+  p.wait(3000); p.send({ type: 'look', view: 'far' }); p.wait(1000); p.shoot(null); assert.equal(P.closer(p.s, p.t), false); assert.equal(p.did('again').length, 0); assert.equal(P.done(p.s), 1)
+  p.shoot('T9', { name: null }); assert.deepEqual(p.did('answer').at(-1).answer, { scanId: 101, body: { needs_check: true, tracking_number: 'T9' } }); assert.equal(P.done(p.s), 1)
+})
+test('one box is one package: once it has left, or with another name on it, the next label is another one', () => {
+  const p = phone(4); p.saved(p.shoot(null, { anyway: true }), { tracking_number: null, recipient_name: 'Karla M' }); p.send({ type: 'pick', customer: ANA })
+  p.ok('T2', {}); assert.equal(P.done(p.s), 2) // "ANA E" on it, straight from one to the other
+  p.saved(p.shoot(null, { anyway: true }), { tracking_number: null, recipient_name: 'Ana E' }); p.send({ type: 'pick', customer: ANA }); p.send({ type: 'look', view: 'none' }); p.ok('T4'); assert.equal(P.done(p.s), 4)
+})
+test('one box is one package: kept without a signal and read meanwhile, not one more', () => {
+  const p = phone(3), id = p.shoot(null, { anyway: true }); p.send({ type: 'dropped', id }); p.shoot('T9'); assert.equal(P.done(p.s), 1); assert.equal(p.did('save').length, 1)
+  p.saved(id, { id: 50, tracking_number: null, match_status: 'none' }); p.shoot('T9'); assert.deepEqual(p.s.seen, ['T9']); assert.equal(p.s.answers[0].scanId, 50)
+})
+test('"I have one more" and "I found one": the camera is on again', () => {
+  const p = phone(1); p.ok('T1'); p.wait(1000); assert.equal(p.s.phase, 'end'); p.send({ type: 'more', add: 1 }); assert.equal(p.s.target, 2); assert.equal(P.canShoot(p.s), true); p.ok('T2'); p.wait(1000); assert.equal(p.s.phase, 'end'); assert.equal(P.done(p.s), 2)
+  const q = phone(3); q.ok('T1'); q.send({ type: 'finish' }); assert.equal(q.s.phase, 'end'); q.send({ type: 'more', add: 0 }); assert.equal(q.s.phase, 'aim'); assert.equal(P.left(q.s), 2); q.ok('T2'); q.wait(1000); assert.equal(q.s.phase, 'aim')
+})
+test('the other number of a box, kept without a signal: not one more, as the API says', () => {
+  const p = phone(2); p.saved(p.shoot('UPS1'), { tracking_number: 'UPS1' }, { scanned: 1, added: 1 }); const id = p.shoot('USPS1'); p.wait(3100); assert.equal(P.done(p.s), 2)
+  p.saved(id, { tracking_number: 'USPS1' }, { scanned: 1, added: 0 }); assert.equal(P.done(p.s), 1); p.wait(1000); assert.equal(p.s.phase, 'aim'); assert.equal(P.left(p.s), 1)
+})
+test('reload while saving: a label the API asks about and the phone sends again is one question', () => {
+  const ask = (p) => p.send({ type: 'sync', scanned: 1, asks: [{ id: 5, recipient_name: 'Karla M', candidates: [ANA], image_url: 'https://x.test/5.jpg' }] })
+  const p = phone(1), id = p.shoot('T5'); p.reload(); ask(p); assert.equal(p.s.phase, 'questions'); assert.equal(p.s.now.photo, 'https://x.test/5.jpg')
+  p.saved(id, { id: 5, tracking_number: 'T5', match_status: 'none', candidates: [ANA] }, { scanned: 1, added: 1 }); assert.equal(P.questions(p.s), 1); assert.equal(P.done(p.s), 1)
+  p.send({ type: 'pick', customer: ANA }); p.wait(1000); assert.equal(p.s.phase, 'end'); assert.equal(p.did('answer').length, 1)
+  const q = phone(1), k = q.shoot('T5'); q.reload(); ask(q); q.send({ type: 'pick', customer: ANA }) // answered before the phone hears of it
+  q.saved(k, { id: 5, tracking_number: 'T5', match_status: 'none', candidates: [ANA] }, { scanned: 1, added: 1 }); q.wait(1000); assert.equal(q.s.phase, 'end'); assert.equal(q.did('answer').length, 1); ask(q); assert.equal(P.questions(q.s), 0)
+})
+test('unreadable: "Move closer" only when it is far; one that fills the view is held still', () => {
+  const p = phone(3); p.send({ type: 'look', view: 'far' }); p.wait(600); assert.deepEqual([P.closer(p.s, p.t), p.s.far], [true, true])
+  p.send({ type: 'look', view: 'blur' }); assert.equal(p.s.far, false); assert.equal(p.s.unread, 0); p.shoot(null); assert.deepEqual([P.closer(p.s, p.t), p.s.far], [true, false])
+})
+test('reload between two questions: the next one is asked', () => {
+  const p = phone(2); LATER(p, p.shoot('T1'), 1); LATER(p, p.shoot('T2'), 2); p.wait(1000); p.send({ type: 'pick', customer: ANA }); p.reload(); p.send({ type: 'tick' }); assert.equal(p.s.phase, 'questions'); assert.equal(p.s.now.scanId, 2)
 })
 console.log(`${n} tests passed`)

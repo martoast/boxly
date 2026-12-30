@@ -21,6 +21,7 @@ const NEW_VIEW = 45 // change vs the captured frame that means "a different labe
 // for good. After this long it shoots again anyway; a box shot twice comes back as "Ya escaneada", never saved twice.
 const REARM_MS = 3000
 const PEEK_MS = 700 // with `another`: the next label is known by its barcode, long before that
+const GONE_FRAMES = 6 // with `stays`: out of view this long (~0.7 s), not a flicker or a turn of the hand
 const STEADY_FRAMES = 2 // two passing frames in a row (~0.2 s) — not one lucky frame
 
 type Shot = { barcodes: string[], image: Blob, turn: number | null }
@@ -28,9 +29,10 @@ type Options = {
   video: Ref<any>, stage: Ref<any>, haptic: Ref<any>
   onShot: (shot: Shot, captureMs: number, byTime: boolean) => void // byTime: it may be the label just taken, still there (REARM_MS)
   another?: (barcodes: string[]) => boolean // straight from one label to the next: is this a label not taken yet? Asked every PEEK_MS until REARM_MS
+  stays?: () => boolean // the label just taken had no number, so nothing tells it from the next one: only once it is really out of view is this a new label
   paused?: () => boolean // do not even look
   mayShoot?: () => boolean // look (the next label is already being found), but do not take it yet
-  onLook?: (verdict: string) => void // find | next | closer | focus | hold
+  onLook?: (verdict: string, blurred?: boolean) => void // find | next | closer | focus | hold. blurred: it fills the view and is not sharp (a blurred barcode also looks small)
   noCamera?: () => string
   retryFinder?: boolean // the finder could not be downloaded (weak signal): try again until it is there, the button works meanwhile
 }
@@ -166,15 +168,17 @@ export function useLabelCamera(opts: Options) {
     const img = ctx.getImageData(0, 0, work.width, work.height)
     const t = thumb(img)
     prevThumb = t
-    if (!armed && diff(t, shotThumb) > NEW_VIEW) armed = true
+    const stays = !!opts.stays?.(), gone = stays ? GONE_FRAMES : 3
+    if (!armed && !stays && diff(t, shotThumb) > NEW_VIEW) armed = true
     if (!armed && Date.now() - shotAt > REARM_MS) armed = byTime = true // moved on to another label, or waited long enough
     const r = findLabel(cv, img, view)
 
     if (!r) {
       steady = 0
-      if (++lost >= 3) { armed = true; byTime = false } // the captured label has left: ready for the next
-      say(armed ? 'find' : 'next')
-      opts.onLook?.(armed ? 'find' : 'next')
+      if (++lost >= gone) { armed = true; byTime = false } // the captured label has left: ready for the next
+      const left = stays ? lost >= gone : armed
+      say(left ? 'find' : 'next')
+      opts.onLook?.(left ? 'find' : 'next')
       return
     }
     lost = 0
@@ -186,7 +190,7 @@ export function useLabelCamera(opts: Options) {
     else if (r.sharp < MIN_SHARP) verdict = 'focus'
     steady = verdict === 'hold' ? steady + 1 : 0
     say(verdict)
-    opts.onLook?.(verdict)
+    opts.onLook?.(verdict, r.span >= MIN_SPAN && r.sharp < MIN_SHARP)
     if (steady >= STEADY_FRAMES && (!opts.mayShoot || opts.mayShoot())) capture()
   }
 

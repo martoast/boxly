@@ -10,10 +10,16 @@ const show = (x, l = 'es') => V.visitSteps(x, l).map((s) => `${s.state}:${s.text
 assert.deepEqual(show(v()), ['done:Empezó', 'now:Contando', 'todo:Resultado'])
 const live = v({ counted: 12, scanning_at: '2026-12-29T22:12:00Z', scanned: 5, clerk_answer: 'all', paid: { at: '2026-12-29T22:11:00Z', count: 12, amount_cents: 1200 } })
 assert.deepEqual(show(live), ['done:Empezó', 'done:Le dieron 12 de 12', 'done:Pagó $12', 'now:Escaneando', 'todo:Resultado']); assert.equal(V.visitTitle(live, 'es'), 'Lleva 5 de 12'); assert.equal(V.visitShare(live), 42)
-assert.deepEqual(show(v({ counted: 9, clerk_answer: 'not_there', scanned: 7, finished_at: '2026-12-29T22:40:00Z', result: 'left', left_count: 2 })), ['done:Empezó', 'bad:Le dieron 9 de 12 (El buzón no tiene los otros 3)', 'done:Escaneó 7', 'bad:No encontró 2'])
+assert.deepEqual(show(v({ counted: 9, clerk_answer: 'not_there', scanned: 7, finished_at: '2026-12-29T22:40:00Z', result: 'left', left_count: 2 })), ['done:Empezó', 'bad:Le dieron 9 de 12 (El buzón no tiene los otros 3)', 'bad:Escaneó 7 de 9, no encontró 2'])
 assert.ok(show(v({ counted: 12, clerk_answer: 'rest_given', finished_at: 'x', result: 'complete', scanned: 12, paid: null, finished_at: '2026-12-29T22:40:00Z' }))[1].includes('se los dieron'))
 assert.equal(show(v({ expected: null, counted: 6 }))[1], 'done:Le dieron 6'); assert.equal(V.visitShare(v({ counted: 0 })), 0)
-assert.equal(show(v({ counted: 5, scanned: 3, finished_at: '2026-12-30T10:05:00Z' })).at(-1), 'done:Se cerró sola')
+const over = (o) => show(v({ finished_at: '2026-12-29T22:40:00Z', result: 'complete', left_count: 0, ...o })).at(-1)
+assert.equal(over({ counted: 9, scanned: 9 }), 'done:Escaneó 9 de 9'); assert.equal(over({ counted: 9, scanned: 10 }), 'done:Escaneó 10 de 10'); assert.equal(over({ counted: 12, scanned: 10, result: 'left', left_count: 2 }), 'bad:Escaneó 10 de 12, no encontró 2')
+assert.equal(over({ counted: 0, clerk_answer: 'not_there', result: 'left' }), 'bad:Le dieron 0 de 12 (El buzón no tiene ninguno)')
+assert.equal(over({ counted: 5, scanned: 3, result: 'left', left_count: 2, finished_at: '2026-12-30T10:05:00Z' }), 'bad:Escaneó 3 de 5, faltan 2 (Nadie la terminó: se cerró sola a las 12 horas)'); assert.ok(over({ result: 'left', left_count: null, finished_at: '2026-12-30T10:05:00Z' }).startsWith('todo:Se cerró sola'))
+// what waits while somebody is there: only what was announced after he started
+const now = [v()], t1 = '2026-12-29T21:00:00Z', t2 = '2026-12-29T22:30:00Z'
+assert.deepEqual([V.waitingMeanwhile(12, t1, []), V.waitingMeanwhile(12, t1, now), V.waitingMeanwhile(14, t2, now), V.waitingMeanwhile(2, t2, now), V.waitingMeanwhile(3, t2, [v({ expected: null })])], [12, null, 2, 2, 3])
 // both languages have the same words, and English is what the warehouse sees until somebody is switched
 assert.deepEqual(Object.keys(V.pickupText('es')).sort(), Object.keys(V.pickupText('en')).sort())
 assert.equal(V.pickupLang({}, false), 'en'); assert.equal(V.pickupLang({}, true), 'es'); assert.equal(V.pickupLang({ pickup_language: 'es' }, false), 'es')
