@@ -11,10 +11,12 @@
         <template v-if="step === 'end'">
           <div class="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
             <span class="mb-[30px] grid h-[132px] w-[132px] place-items-center rounded-full bg-green-100 text-green-700"><CheckIcon class="h-[70px] w-[70px] stroke-[3.4]" aria-hidden="true" /></span>
-            <h2 class="text-[33px] font-extrabold leading-tight tracking-tight">{{ title }}</h2>
+            <h2 class="text-[33px] font-extrabold leading-tight tracking-tight" :class="allDone && 'text-green-700'">{{ title }}</h2>
             <p role="status" class="mt-3 text-[19px]" :class="unsafe ? 'font-semibold text-red-700' : 'text-gray-500'">{{ unsafe ? t.shotUnsafe(unsafe) : saved }}</p>
           </div>
           <button type="button" class="h-[68px] shrink-0 rounded-[20px] bg-primary-500 px-4 text-[21px] font-bold text-white" @click="emit(next ? 'next' : 'close')"><span class="line-clamp-2 leading-tight">{{ next ? next.text : t.done }}</span></button>
+          <!-- this order is finished: he may stop here -->
+          <button v-if="next?.other" type="button" class="mt-1 h-12 shrink-0 text-base font-semibold text-gray-500" @click="emit('close')">{{ t.backToList }}</button>
         </template>
 
         <template v-else>
@@ -60,7 +62,8 @@ const props = defineProps({
   number: { type: Number, default: null },
   add: Boolean, // straight to the camera
   files: { type: Object, default: null },
-  next: { type: Object, default: null }, // { text }: the box after this one
+  next: { type: Object, default: null }, // { text, other }: the box after this one; other: of another order
+  allDone: Boolean, // it was the last one of the day
   lang: { type: String, required: true },
   ns: { type: String, required: true },
   source: { type: String, default: 'app' },
@@ -138,13 +141,13 @@ const yes = async () => {
 
 // ---- words ----
 const under = computed(() => [namesBox(props.order) ? boxTitle(props.number, boxTotal(props.order), props.lang) : '', props.order.twin ? props.order.order_number : ''].filter(Boolean).join(' · '))
-const title = computed(() => (step.value === 'review' ? t.value.isAll : t.value.boxDone(namesBox(props.order) ? props.number : null)))
+const title = computed(() => (step.value === 'review' ? t.value.isAll : step.value === 'end' && props.allDone ? t.value.allDone : t.value.boxDone(namesBox(props.order) ? props.number : null)))
 const total = computed(() => all.value.length + (loaded.value ? 0 : known.photos))
 const here = computed(() => all.value.filter((p) => p.local))
 const unsafe = computed(() => (queue.summary.value?.stuck ? queue.waiting.value.filter((p) => p.unsafe && p.order_id === props.order.order_id).length : 0))
 const saved = computed(() => (here.value.length && queue.summary.value?.stuck ? t.value.photosHere(total.value) : t.value.photosSaved(total.value)))
 const packages = computed(() => props.order.packages ?? detail.value.packages)
-const under2 = computed(() => (step.value === 'look' ? saved.value : packages.value ? t.value.arrived(packages.value, firstName(props.order.customer)) : ''))
+const under2 = computed(() => (step.value === 'look' ? saved.value : packages.value && !namesBox(props.order) ? t.value.arrived(packages.value, firstName(props.order.customer)) : ''))
 
 // ---- taken off, and back ----
 // One the API has is deleted there at once (it can be restored). One still on this phone would be gone for good, so it only goes when the time

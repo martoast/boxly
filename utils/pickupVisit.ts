@@ -34,7 +34,7 @@ const TEXT = {
     did: 'Did they give you', before: 'Count boxes, bags and envelopes.\nBefore you pay.', yes: (k: number) => `Yes, I have ${k}`, no: 'No', howMany: 'How many\ndo you have?',
     have: (k: number) => `I have ${k}`, less: 'One less', more: 'One more', show: 'Show them this', card: 'Boxly pickup', told: 'You told us', received: 'We received', find: 'Please find', numbers: 'The numbers you told us', showNumbers: 'Show the numbers',
     rest: 'They gave me the rest', notAll: 'Not all of them', of: (k: number) => `of ${k}`, next: 'Next one', first: 'Pay, then point\nat the first label', saved: 'Saved', again: 'Already scanned', thanks: (k: number) => `${k}. Thank you`,
-    change: 'Change', closer: 'Move closer', still: 'Hold still', cant: "We can't read the number", anyway: 'Take the photo anyway', photo: 'Take the photo', done: "I'm done", whose: 'Whose is this?', says: 'The label says', typeName: 'Type the name on the label',
+    change: 'Change', closer: 'Move closer', still: 'Hold still', cant: "We can't read the number", anyway: 'Take the photo anyway', noFinder: "It can't scan by itself now", photo: 'Take the photo', done: "I'm done", whose: 'Whose is this?', says: 'The label says', typeName: 'Type the name on the label',
     search: 'Search a customer', nobody: 'Nobody found', unknown: "I don't know", other: "Not a customer's", retake: 'Take it again', back: 'Back', reasons: { return: 'It is a return', staff: 'It is for Boxly', not_customer: 'Somebody else' }, type: 'Type the number', number: 'Tracking number', torch: 'Flashlight',
     questions: (k: number) => `${k} ${n(k, 'question', 'questions')}`, left: 'left to scan', van: 'Check the van and inside the bags.', them: (k: number) => n(k, 'Scan it', 'Scan them'), cantFind: (k: number) => n(k, "I can't find it", "I can't find them"),
     all: (k: number) => (k === 1 ? '1 scanned' : `All ${k} scanned`), oneMore: 'I have one more', found: (k: number) => n(k, 'I found it', 'I found one'), youreDone: (name: string) => `You're done, ${name}.`, take: "OK. We'll take it\nfrom here.", knows: (k: number) => `The team knows ${k} ${n(k, 'is', 'are')} missing.`, close: 'Close',
@@ -47,7 +47,7 @@ const TEXT = {
     did: '¿Te dieron estos?', before: 'Cuenta cajas, bolsas y sobres.\nAntes de pagar.', yes: (k: number) => `Sí, tengo ${k}`, no: 'No', howMany: '¿Cuántos\ntienes?',
     have: (k: number) => `Tengo ${k}`, less: 'Uno menos', more: 'Uno más', show: 'Enséñales esto', card: 'Boxly pickup', told: 'You told us', received: 'We received', find: 'Please find', numbers: 'The numbers you told us', showNumbers: 'Ver los números', // the clerk reads English
     rest: 'Me dieron los que faltaban', notAll: 'No todos', of: (k: number) => `de ${k}`, next: 'El siguiente', first: 'Paga y apunta\na la primera etiqueta', saved: 'Guardado', again: 'Ya escaneado', thanks: (k: number) => `${k}. Gracias`,
-    change: 'Cambiar', closer: 'Acércate', still: 'No te muevas', cant: 'No se lee el número', anyway: 'Tomar la foto así', photo: 'Tomar la foto', done: 'Ya terminé', whose: '¿De quién es?', says: 'La etiqueta dice', typeName: 'Escribe el nombre',
+    change: 'Cambiar', closer: 'Acércate', still: 'No te muevas', cant: 'No se lee el número', anyway: 'Tomar la foto así', noFinder: 'Ahora no escanea solo', photo: 'Tomar la foto', done: 'Ya terminé', whose: '¿De quién es?', says: 'La etiqueta dice', typeName: 'Escribe el nombre',
     search: 'Buscar un cliente', nobody: 'No se encontró a nadie', unknown: 'No sé', other: 'No es de cliente', retake: 'Tomarla otra vez', back: 'Volver', reasons: { return: 'Es una devolución', staff: 'Es de Boxly', not_customer: 'De alguien más' }, type: 'Escribir el número', number: 'Número de rastreo', torch: 'Linterna',
     questions: (k: number) => `${k} ${n(k, 'pregunta', 'preguntas')}`, left: 'por escanear', van: 'Revisa la camioneta y dentro de las bolsas.', them: (k: number) => n(k, 'Escanearlo', 'Escanearlos'), cantFind: (k: number) => n(k, 'No lo encuentro', 'No los encuentro'),
     all: (k: number) => (k === 1 ? '1 escaneado' : `Los ${k} escaneados`), oneMore: 'Tengo uno más', found: (k: number) => n(k, 'Ya lo encontré', 'Encontré uno'), youreDone: (name: string) => `Terminaste, ${name}.`, take: 'Listo. Nosotros\nseguimos.', knows: (k: number) => `El equipo ya sabe que ${n(k, 'falta', 'faltan')} ${k}.`, close: 'Cerrar',
@@ -57,6 +57,8 @@ const TEXT = {
 }
 /** The warehouse's own language is English today; `pickup_language` on the user (when the API has it) turns Spanish on for one person. */
 export const pickupLang = (user: any, admin: boolean): Lang => (['es', 'en'].includes(user?.pickup_language) ? user.pickup_language : admin ? 'es' : 'en')
+/** The setting pickupFlow (nuxt.config): "admins", "1" everybody, anything else nobody. */
+export const pickupOn = (setting: unknown, user: any) => (String(setting) === '1' || (setting === 'admins' && user?.role === 'admin')) && user?.warehouse_location !== 'tijuana'
 export const pickupText = (lang: Lang) => TEXT[lang]
 
 // ---- the admin's side: the same visit, step by step ----------------------------------------------
@@ -68,16 +70,6 @@ export function visitTitle(v: Visit, lang: Lang): string {
   const got = v.scanned ?? 0, of = v.counted ?? v.expected
   if (v.counted == null) return lang === 'es' ? 'En el mostrador' : 'At the counter'
   return lang === 'es' ? `Lleva ${got} de ${of}` : `${got} of ${of} so far`
-}
-/**
- * What is still waiting at the PO box while somebody is there: only what was announced after he started; the rest is the pickup going on.
- * null: nothing new. A receipt already moved the count on: then it is all new.
- */
-export function waitingMeanwhile(announced: number, lastNotice: string | null | undefined, open: Pick<Visit, 'started_at' | 'expected'>[]): number | null {
-  if (!open.length) return announced
-  const first = open.reduce((a, b) => (Date.parse(a.started_at) <= Date.parse(b.started_at) ? a : b))
-  if (!lastNotice || Date.parse(lastNotice) <= Date.parse(first.started_at)) return null
-  return announced > (first.expected ?? 0) ? announced - (first.expected ?? 0) : announced
 }
 export const visitShare = (v: Visit) => { const of = v.counted ?? 0; return of ? Math.min(100, Math.round((100 * (v.scanned ?? 0)) / of)) : 0 }
 

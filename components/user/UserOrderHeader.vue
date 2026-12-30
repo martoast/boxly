@@ -15,7 +15,7 @@
             </NuxtLink>
             <div>
               <h1 class="text-lg font-semibold text-gray-900">
-                {{ order?.tracking_number || '...' }}
+                {{ order ? `#${order.order_number || order.tracking_number}` : '...' }}
               </h1>
             </div>
           </div>

@@ -218,7 +218,7 @@
               <div class="flex items-start justify-between mb-3">
                 <div>
                   <p class="font-semibold text-gray-900">
-                    {{ order.tracking_number }}
+                    #{{ order.order_number || order.tracking_number }}
                   </p>
                 </div>
                 <!-- Customer-facing condensed status -->
@@ -333,7 +333,7 @@
                   <td class="px-6 py-4 whitespace-nowrap">
                     <div>
                       <p class="text-sm font-semibold text-gray-900">
-                        {{ order.tracking_number }}
+                        #{{ order.order_number || order.tracking_number }}
                       </p>
                     </div>
                   </td>

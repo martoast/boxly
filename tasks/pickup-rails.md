@@ -14,7 +14,7 @@ One thing on the screen, one big button: how many wait → count them at the cou
 - Reload / call: the phone's memory (localStorage: numbers and label names of this visit, no photos; photos stay in the outbox as today) and the API's visit bring him back to the same step and count.
 - Another screen can send a pickup's kept labels (the outbox entry carries the visit).
 - utils/labelRead.ts, utils/labelUpload.ts and composables/useLabelCamera.ts are the scanner's own code, moved. Checked with the same film on main and on this branch: same messages, same requests.
-- Two settings: PICKUP_FLOW=1 here (the start page, the links) and the API's MAILBOX_RAILS (on | admins). With only the first one on, the page sends people to today's screens.
+- Two settings: PICKUP_FLOW here (admins by default, 1 everybody, 0 nobody: the start page, the links) and the API's MAILBOX_RAILS (admins by default, on, off). With only the first one on, the page sends people to today's screens.
 - label_scans.timing gets green_ms: from the photo to the answer on the screen.
 - Search is on the phone (utils/customerSearch.ts), from GET label-scans/customers, in memory only; without the list it asks the API.
 - Not measured here: the reader's own time (no model work on that machine). Real phones will say with green_ms.

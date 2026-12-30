@@ -237,7 +237,7 @@ export const nextText = (o: Pick<DayOrder, 'boxes' | 'partial' | 'total' | 'cust
 /** Customers with more than one order on the list: only then its number is needed to tell them apart. */
 export const withTwins = <T extends DayOrder>(orders: T[], all: DayOrder[] = orders): (T & { twin?: boolean })[] => orders.map((o) => (all.some((x) => x.order_id !== o.order_id && x.customer === o.customer) ? { ...o, twin: true } : o))
 export const photosText = (n: number, lang: Lang) => (lang === 'es' ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : `${n} ${n === 1 ? 'photo' : 'photos'}`)
-export const progressText = (p: { missing: number }, lang: Lang) => (!p.missing ? (lang === 'es' ? 'Todo listo' : 'All done') : lang === 'es' ? `${p.missing === 1 ? 'Falta' : 'Faltan'} ${p.missing} ${p.missing === 1 ? 'caja' : 'cajas'}` : `${p.missing} ${p.missing === 1 ? 'box' : 'boxes'} to go`)
+export const progressText = (p: { missing: number }, lang: Lang) => (!p.missing ? (lang === 'es' ? 'Todas las cajas listas' : 'All boxes done') : lang === 'es' ? `${p.missing === 1 ? 'Falta' : 'Faltan'} ${p.missing} ${p.missing === 1 ? 'caja' : 'cajas'}` : `${p.missing} ${p.missing === 1 ? 'box' : 'boxes'} to go`)
 /** Why nobody packs this order any more; null: it is alive. */
 export const goneText = (o: DayOrder, lang: Lang) => (o.gone ? (lang === 'es' ? 'Orden borrada' : 'Order deleted') : o.cancelled ? (lang === 'es' ? 'Orden cancelada' : 'Order cancelled') : '')
 /** The small mark on the shipping screens; null: nothing missing. */
@@ -280,6 +280,8 @@ export function errorText(e: any, lang: Lang): string {
 }
 
 // ---- the order page and the viewer: photos of the server + this phone's, per box ------------
+/** The packed box first, then its things as they were taken: the same order as the API's, for the staff and the customer. */
+const inOrder = (photos: Photo[]) => [...photos.filter((p) => p.kind === 'packed'), ...photos.filter((p) => p.kind !== 'packed')]
 export type Group = { number: number | null, label: string | null, photos: Photo[] }
 export function photoGroups(res: any, waiting: Waiting[] = [], orderId = 0): Group[] {
   const boxes: Group[] = list(res?.boxes).map((b: any) => ({ number: Number(b.number), label: b.label || null, photos: list(b.photos) })).sort((a, b) => a.number! - b.number!)
@@ -290,9 +292,9 @@ export function photoGroups(res: any, waiting: Waiting[] = [], orderId = 0): Gro
     const i = w.replaces ? all.findIndex((p) => p.id === w.replaces || p.client_id === w.replaces) : -1
     return i < 0 ? [...all, asPhoto(w)] : [...all.slice(0, i), ...(w.state === 'refused' ? [all[i]] : []), asPhoto(w), ...all.slice(i + 1)]
   }, photos)
-  const groups = boxes.map((g) => ({ ...g, photos: withMine(g.photos, mine.filter((w) => w.box_number === g.number)) }))
+  const groups = boxes.map((g) => ({ ...g, photos: inOrder(withMine(g.photos, mine.filter((w) => w.box_number === g.number))) }))
   // to be checked first: those nobody has put in the right box yet
-  const loose = withMine(list(res?.unassigned), mine.filter((w) => w.box_number == null || !boxes.some((b) => b.number === w.box_number)))
+  const loose = inOrder(withMine(list(res?.unassigned), mine.filter((w) => w.box_number == null || !boxes.some((b) => b.number === w.box_number))))
   if (loose.length || !boxes.length) groups.push({ number: null, label: null, photos: loose })
   return groups
 }

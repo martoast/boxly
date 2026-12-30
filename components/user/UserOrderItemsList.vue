@@ -212,7 +212,7 @@
     items: { es: "Artículos", en: "Items" },
     manage: { es: "Gestionar", en: "Manage" },
     quantity: { es: "Cant", en: "Qty" },
-    arrivedWarehouse: { es: "En Almacén", en: "At Warehouse" },
+    arrivedWarehouse: { es: "Recibido", en: "Received" },
     pendingArrival: { es: "Esperando Llegada", en: "Awaiting Arrival" },
     inTransit: { es: "En Camino", en: "In Transit" },
     expectedBy: { es: "Esperado para", en: "Expected by" },

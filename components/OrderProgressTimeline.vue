@@ -52,6 +52,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { paidStage } from '~/utils/orderPaid'
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -94,10 +95,19 @@ const steps = computed(() => {
       { label: t.value.stepReady, icon: ICON.store, success: true, state: s === 'delivered' ? 'done' : ['shipped', 'paid'].includes(s) ? 'active' : 'pending', date: crossingPaidDone.value ? crossingPaidDate.value : null },
     ]
   }
+  // paid and still being packed: it is in Mexico, "Enviado" is what comes next (utils/orderPaid)
+  if (s === 'paid') {
+    const gone = paidStage(props.order) === 'shipped'
+    return [
+      { label: t.value.stepRegistered, icon: ICON.doc, state: 'done', date: props.order.created_at },
+      { label: t.value.stepMexico, icon: ICON.camera, state: gone ? 'done' : 'active' },
+      { label: t.value.stepShipped, icon: ICON.plane, success: true, state: gone ? 'done' : 'pending' },
+    ]
+  }
   return [
     { label: t.value.stepRegistered, icon: ICON.doc, state: 'done', date: props.order.created_at },
     { label: t.value.stepMexico, icon: ICON.camera, state: isStatusReached('processing') ? 'done' : ['collecting', 'awaiting_packages', 'packages_complete', 'awaiting_payment'].includes(s) ? 'active' : 'pending' },
-    { label: t.value.stepShipped, icon: ICON.plane, success: true, state: isStatusReached('shipped') ? 'done' : ['paid', 'processing'].includes(s) ? 'active' : 'pending' },
+    { label: t.value.stepShipped, icon: ICON.plane, success: true, state: isStatusReached('shipped') ? 'done' : s === 'processing' ? 'active' : 'pending' },
   ]
 })
 

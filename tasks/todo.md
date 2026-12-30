@@ -46,3 +46,14 @@
 - [x] "Sí, es todo" waits on the phone for its photos (queue), also without signal
 ### Review
 - BoxPhotoCamera is only the camera now; what comes before and after is in BoxPhotoFlow. Nothing is said about telling the customer while the API says messages_on is false. npm run test:box-photos.
+
+# Release of box photos and guided pickup together (2026-12-29)
+- [x] The customer's paid order says what is true (utils/orderPaid): being packed, packed, and after its ship date only the date; photos first; "#order number" as its name everywhere in the account
+- [x] "Llegaron N paquetes" only with one box; "Volver a la lista" after an order's last box, "Todas las cajas listas" after the day's
+- [x] "No se puede enviar" on each box of the order page and on an open photo (marked and first in the sheet); the "⋯" keeps five things; "No avisar" sits next to when the customer is told
+- [x] Cuadre del buzón: one card while a pickup runs, every 4 s
+- [x] The packed box first, for everybody (photoGroups, and the API); no more "Sin foto de llegada"
+- [x] OpenCV from public/vendor (same version and bytes as jsDelivr's), and one line when it does not load
+- [x] pickupFlow is "admins" by default; PICKUP_FLOW=1 everybody, 0 nobody
+### Review
+- Tests: npm run test:box-photos, test:pickup, test:order-paid. Run together with the real API and MySQL.

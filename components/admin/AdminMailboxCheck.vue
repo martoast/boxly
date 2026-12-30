@@ -9,7 +9,7 @@
         <button v-if="searchTucked" type="button" class="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-gray-200 bg-white text-gray-700 sm:hidden" :aria-label="t.search" @click="openSearch"><MagnifyingGlassIcon class="h-5 w-5" /></button>
       </div>
 
-      <MailboxVisitLive v-if="showVisits && view === 'now' && !route.query.c" :lang="lang" @open="(v) => (openVisits = v)" @finished="load(true)" />
+      <MailboxVisitLive v-if="showVisits && view === 'now' && !route.query.c" :lang="lang" :settle="() => load(true)" @open="(v) => (openVisits = v)" />
 
       <div class="mb-4 gap-4 sm:flex sm:items-center sm:justify-between">
         <nav class="flex rounded-xl bg-gray-200/70 p-1" :aria-label="t.title">
@@ -34,7 +34,7 @@
       <p v-if="stale" role="status" class="mb-3 flex items-center justify-between gap-3 rounded-xl bg-gray-100 pl-3 text-sm text-gray-700">{{ t.offline(timeText(loadedAt, lang)) }}<button type="button" class="h-11 px-3 font-semibold text-primary-600" @click="load()">{{ t.retry }}</button></p>
 
       <!-- first load / nothing could be loaded -->
-      <div v-if="loading" class="space-y-4" role="status">
+      <div v-if="loading || (going == null && !searching)" class="space-y-4" role="status">
         <span class="sr-only">{{ t.loading }}</span>
         <div class="h-52 animate-pulse rounded-2xl bg-gray-200/70 motion-reduce:animate-none" />
         <div class="h-72 animate-pulse rounded-2xl bg-gray-200/50 motion-reduce:animate-none" />
@@ -45,7 +45,8 @@
         <button type="button" class="mt-4 h-11 rounded-xl bg-gray-900 px-5 text-sm font-semibold text-white" @click="load()">{{ t.retry }}</button>
       </div>
 
-      <template v-else>
+      <!-- somebody is at the PO box: the card above tells it all, and nothing of it is "por recoger" -->
+      <template v-else-if="!going || searching">
         <div v-if="searching" class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <p class="px-4 pt-3 text-sm font-semibold text-gray-900" role="status">{{ t.found(hits.length) }}</p>
           <MailboxRows v-if="hits.length" class="mt-2" :rows="hits" :chapter-of="chapterOf" :lang="lang" :wide="wide" @open="openRow" @copy="copy" />
@@ -252,7 +253,6 @@ import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
 import MailboxVisitLive from '~/components/admin/MailboxVisitLive.vue'
 import MailboxVisitSteps from '~/components/admin/MailboxVisitSteps.vue'
-import { waitingMeanwhile } from '~/utils/pickupVisit'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
@@ -325,6 +325,9 @@ const detail = computed(() => details.value.get(chapterKey.value) || null)
 const chapter = computed(() => detail.value?.chapter || null)
 // the guided pickup (setting pickupFlow): the open visit on top, and in each past pickup how it went
 const showVisits = !isEmployee.value && usePickupOn()
+const openVisits = ref(null) // null: not known yet
+/** Somebody is at the PO box right now, on the screen of the pickup going on. */
+const going = computed(() => (!showVisits || view.value !== 'now' || route.query.c ? false : openVisits.value && openVisits.value.length > 0))
 const pastVisits = computed(() => (showVisits ? (chapter.value?.visits || []).filter((v) => v.finished_at).map((v) => {
   const p = chapter.value.pickups.find((x) => x.id === v.pickup_id)
   return { ...v, paid: p ? { at: p.picked_up_at, count: chargedOf(p), amount_cents: p.charged_amount_cents } : null }
@@ -449,10 +452,8 @@ const numbers = computed(() => {
     { key: 'scanned', label: t.value.scanned, value: n.scanned, note: '' },
   ]
 })
-const openVisits = ref([]) // somebody is at the PO box: what he is picking up is not waiting any more
 const pickUp = computed(() => {
-  const i = index.value, n = i.open ? waitingMeanwhile(i.open.counts.announced, i.last_notice_at, openVisits.value) : 0
-  return n == null ? null : toPickUp(n === i.open?.counts.announced ? i : { ...i, open: { ...i.open, counts: { ...i.open.counts, announced: n } } }, lang.value)
+  return toPickUp(index.value, lang.value)
 })
 const pickUpList = computed(() => index.value.open?.counts.announced > 0 && chapter.value?.key !== 'open') // there is a list to open
 const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))

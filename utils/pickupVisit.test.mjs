@@ -17,9 +17,9 @@ const over = (o) => show(v({ finished_at: '2026-12-29T22:40:00Z', result: 'compl
 assert.equal(over({ counted: 9, scanned: 9 }), 'done:Escaneó 9 de 9'); assert.equal(over({ counted: 9, scanned: 10 }), 'done:Escaneó 10 de 10'); assert.equal(over({ counted: 12, scanned: 10, result: 'left', left_count: 2 }), 'bad:Escaneó 10 de 12, no encontró 2')
 assert.equal(over({ counted: 0, clerk_answer: 'not_there', result: 'left' }), 'bad:Le dieron 0 de 12 (El buzón no tiene ninguno)')
 assert.equal(over({ counted: 5, scanned: 3, result: 'left', left_count: 2, finished_at: '2026-12-30T10:05:00Z' }), 'bad:Escaneó 3 de 5, faltan 2 (Nadie la terminó: se cerró sola a las 12 horas)'); assert.ok(over({ result: 'left', left_count: null, finished_at: '2026-12-30T10:05:00Z' }).startsWith('todo:Se cerró sola'))
-// what waits while somebody is there: only what was announced after he started
-const now = [v()], t1 = '2026-12-29T21:00:00Z', t2 = '2026-12-29T22:30:00Z'
-assert.deepEqual([V.waitingMeanwhile(12, t1, []), V.waitingMeanwhile(12, t1, now), V.waitingMeanwhile(14, t2, now), V.waitingMeanwhile(2, t2, now), V.waitingMeanwhile(3, t2, [v({ expected: null })])], [12, null, 2, 2, 3])
+// who gets it: the admins first, then everybody in San Diego
+const mau = { role: 'employee' }, boss = { role: 'admin' }, tj = { role: 'employee', warehouse_location: 'tijuana' }
+assert.deepEqual(['admins', '1', 1, '0', undefined].map((x) => [mau, boss, tj].map((u) => V.pickupOn(x, u))), [[false, true, false], [true, true, false], [true, true, false], [false, false, false], [false, false, false]])
 // both languages have the same words, and English is what the warehouse sees until somebody is switched
 assert.deepEqual(Object.keys(V.pickupText('es')).sort(), Object.keys(V.pickupText('en')).sort())
 assert.equal(V.pickupLang({}, false), 'en'); assert.equal(V.pickupLang({}, true), 'es'); assert.equal(V.pickupLang({ pickup_language: 'es' }, false), 'es')

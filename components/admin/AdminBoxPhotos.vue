@@ -55,7 +55,7 @@
       </template>
     </div>
 
-    <BoxPhotoFlow v-if="camera" :key="`${camera.order.order_id}-${camera.number}`" :order="live(camera.order)" :number="camera.number" :files="camera.files" :next="next" :lang="lang" :ns="ns" @next="camera = { order: next.order, number: next.number, files: null }" @close="camera = null" @no-camera="native = true" @changed="fresh(camera.order.order_id)" />
+    <BoxPhotoFlow v-if="camera" :key="`${camera.order.order_id}-${camera.number}`" :order="live(camera.order)" :number="camera.number" :files="camera.files" :next="next" :all-done="!next && allSaid" :lang="lang" :ns="ns" @next="camera = { order: next.order, number: next.number, files: null }" @close="camera = null" @no-camera="native = true" @changed="fresh(camera.order.order_id)" />
     <BoxPhotoViewer v-if="viewer" :order="live(viewer.order)" :number="viewer.number" :lang="lang" :ns="ns" @close="viewer = null" @changed="fresh(viewer.order.order_id)" @add="(n) => { const o = viewer.order; viewer = null; shoot(o, n) }" @assigned="assigned" />
     <!-- a photo the API refused: which box is it, then? -->
     <BoxPhotoMoveSheet :open="!!choosing" :order="choosing ? orderOf(choosing) : null" :number="choosing?.box_number ?? null" :lang="lang" :ns="ns" @close="choosing = null" @move="rescue" />
@@ -141,6 +141,8 @@ const pendingNow = computed(() => pending.value.filter((o) => !orders.value.some
 const pendingCount = computed(() => pendingNow.value.flatMap((o) => neededRows(o, queue.waiting.value)).filter((r) => !r.done).length)
 const count = computed(() => progress(ordersNow.value, queue.waiting.value))
 const allSaved = computed(() => !count.value.missing && !count.value.onlyHere && !count.value.check)
+/** Every box of the day is done, also with photos still going up. */
+const allSaid = computed(() => count.value.total > 0 && !count.value.missing)
 const card = (o) => ({ order: o, waiting: queue.waiting.value, lang: lang.value, stuck: !!queue.summary.value?.stuck, native: native.value })
 /** Read again, with this order's pictures as they are now: the same number of photos does not mean the same ones. */
 const fresh = (order_id) => {
@@ -177,7 +179,7 @@ const next = computed(() => {
   const order = same ? here : [...day.slice(at + 1), ...day.slice(0, at + 1), ...pendingNow.value].find((o) => o.order_id !== here.order_id && !goneText(o, lang.value) && open(o).length)
   if (!order) return null
   const number = same ? same.number : open(order)[0].number
-  return { order, number, text: nextText(order, number, lang.value) }
+  return { order, number, other: !same, text: nextText(order, number, lang.value) }
 })
 const orderOf = (p) => orderOfPhoto(p, [...orders.value, ...pending.value.filter((o) => !o.partial), ...found.value])
 const rescue = async (to) => { const p = choosing.value; choosing.value = null; await queue.move(p.id, to) }

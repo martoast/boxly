@@ -37,7 +37,7 @@
         <button v-if="offerAnyway(state, now)" type="button" class="b" @click="anyway">{{ t.anyway }}</button>
       </template>
       <template v-else>
-        <p>{{ shown(state) ? t.next : t.first }}</p>
+        <p>{{ cam.status.value === 'manual' ? t.noFinder : shown(state) ? t.next : t.first }}</p>
         <button v-if="byHand" type="button" :class="cam.status.value === 'manual' ? 'b' : 'l'" @click="anyway">{{ cam.status.value === 'manual' ? t.photo : t.anyway }}</button>
       </template>
     </div>

@@ -1,5 +1,5 @@
 <template>
-  <!-- somebody is at the PO box right now: how far they are, every 10 s while this screen is looked at -->
+  <!-- somebody is at the PO box right now: how far they are, every 4 s while this screen is looked at -->
   <section v-for="visit in visits" :key="visit.id" class="mb-4 max-w-xl rounded-[22px] border border-gray-200 bg-white p-5 shadow-sm" aria-live="polite">
     <p class="flex items-center gap-2 text-sm font-bold text-green-700"><i class="ml-1 mr-0.5 h-[9px] w-[9px] rounded-full bg-green-500 ring-[5px] ring-green-500/20" aria-hidden="true" />{{ es ? 'En curso' : 'In progress' }}<template v-if="visit.by"> · {{ (visit.people?.length ? visit.people : [visit.by]).map(firstName).join(', ') }}</template></p>
     <h2 class="mb-3.5 mt-2.5 text-[25px] font-extrabold leading-tight tracking-tight tabular-nums text-gray-900">{{ visitTitle(visit, lang) }}</h2>
@@ -15,25 +15,30 @@ import MailboxVisitSteps from '~/components/admin/MailboxVisitSteps.vue'
 import { firstName, visitShare, visitTitle } from '~/utils/pickupVisit'
 import { visibleInterval } from '~/utils/sharedPoll'
 
-const props = defineProps({ lang: { type: String, required: true } })
-const emit = defineEmits(['finished', 'open'])
+const props = defineProps({ lang: { type: String, required: true }, settle: { type: Function, required: true } }) // settle: reads the pickup that has just ended, before its card goes
+const emit = defineEmits(['open'])
 const { $customFetch } = useNuxtApp()
 const es = computed(() => props.lang === 'es')
 const visits = ref([])
 const mine = ref(null) // the one this account is in: go on with it here
 const enabled = ref(false) // the API's setting
+let asked = 0, busy = false
 const load = async () => {
+  if (busy) return
+  busy = true
+  asked = Date.now()
   try {
     const res = await $customFetch('/admin/mailbox-check/visits/current', { query: { waiting: 0 } })
-    const before = visits.value.length
-    visits.value = [res.visit, ...(res.others || [])].filter(Boolean)
+    const now = [res.visit, ...(res.others || [])].filter(Boolean)
+    if (now.length < visits.value.length) await props.settle() // its result is in the pickup that takes this card's place
+    visits.value = now
     mine.value = res.visit?.id ?? null
-    emit('open', visits.value)
     enabled.value = !!res.enabled
-    if (visits.value.length < before) emit('finished') // its result is in the pickup below
-  } catch (e) { console.warn('[mailbox] visit', e?.status) }
+  } catch (e) { console.warn('[mailbox] visit', e?.status) } finally { busy = false }
+  emit('open', visits.value)
 }
 let stop = () => {}
-onMounted(() => { load(); stop = visibleInterval(load, 10_000) })
+// every 4 s while somebody is at it, so the count feels live; else now and then
+onMounted(() => { load(); stop = visibleInterval(() => { if (visits.value.length || Date.now() - asked > 10_000) load() }, 4000) })
 onBeforeUnmount(() => stop())
 </script>

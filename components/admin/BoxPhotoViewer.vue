@@ -48,6 +48,7 @@
             </template>
             <button v-else-if="canRetake" type="button" :disabled="saving" class="h-[68px] w-full rounded-[20px] bg-primary-500 text-[21px] font-bold text-white hover:bg-primary-600 disabled:opacity-50" @click="retaking = photo">{{ proof ? t.takeAnother : t.retake }}</button>
             <button v-if="!proof" type="button" :disabled="saving" class="mt-1 h-12 w-full text-base font-semibold text-gray-500" @click="photo.local ? (asking = true) : remove()">{{ t.del }}</button>
+            <button v-if="office && !held" type="button" class="h-12 w-full text-base font-semibold text-gray-500" @click="holding = true">{{ t.hold }}</button>
           </template>
         </footer>
       </div>
@@ -58,7 +59,7 @@
   <template v-if="office">
     <MailboxSheet :open="more" :title="t.more" :close-label="t.close" @close="more = false">
       <p v-if="photo" class="text-[15px] leading-snug text-gray-600"><span v-for="d in details" :key="d" class="block break-words">{{ d }}</span></p>
-      <component :is="a.files ? 'label' : 'button'" v-for="a in extra" :key="a.label" :type="a.files ? undefined : 'button'" class="flex min-h-[56px] w-full cursor-pointer items-center border-b border-gray-100 text-left text-[17px] font-semibold last:border-0" @click="a.files || (more = false, a.go())">{{ a.label }}<input v-if="a.files" type="file" accept="image/*" multiple class="sr-only" @change="fromGallery"></component>
+      <button v-for="a in extra" :key="a.label" type="button" class="flex min-h-[56px] w-full items-center border-b border-gray-100 text-left text-[17px] font-semibold last:border-0" @click="more = false; a.go()">{{ a.label }}</button>
     </MailboxSheet>
     <BoxPhotoMoveSheet :open="moving" :order="whole" :number="number" :lang="lang" :ns="ns" :saving="saving" :error="error" @close="moving = false" @move="move" />
     <BoxPhotoHoldSheet :open="holding" :order="whole" :number="number" :photos="photos" :picked="photo ? [photo.id] : []" :lang="lang" @close="holding = false" @saved="holding = false; say({ text: t.holdSaid }); emit('changed')" />
@@ -75,7 +76,6 @@ import MailboxSheet from '~/components/admin/MailboxSheet.vue'
 import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoShareSheet from '~/components/admin/BoxPhotoShareSheet.vue'
 import { boxTitle, boxTotal, clock, errorText, openHolds, photoGroups, photoTime, readDetail, reasonText, replacedPhotos, sizeOf, whenText, withHolds, withSent } from '~/utils/boxPhotos'
-import { photoFromFile } from '~/utils/boxPhotoImage'
 import { WORDS } from '~/utils/boxPhotoWords'
 
 const props = defineProps({
@@ -89,12 +89,11 @@ const props = defineProps({
   removed: Boolean, // one was just taken off, and can come back
   problem: { type: String, default: '' },
   office: Boolean, // the order page: the tools nobody needs while packing
-  blocked: Boolean, // …"no avisar" is on
   source: { type: String, default: 'app' },
   ns: { type: String, required: true },
   lang: { type: String, required: true },
 })
-const emit = defineEmits(['close', 'changed', 'add', 'assigned', 'past', 'block', 'remove', 'undo'])
+const emit = defineEmits(['close', 'changed', 'add', 'assigned', 'past', 'remove', 'undo'])
 const { $customFetch } = useNuxtApp()
 const queue = useBoxPhotoQueue()
 const t = computed(() => WORDS[props.lang])
@@ -184,26 +183,12 @@ const details = computed(() => {
 })
 const earlier = computed(() => replacedPhotos(detail.value).length)
 const extra = computed(() => (!photo.value ? [] : [
-  { label: t.value.share, go: () => { sharing.value = true } },
   { label: t.value.move, go: () => { error.value = ''; moving.value = true } },
   canHide.value && (photo.value.hidden ? { label: t.value.unhide, go: () => hide(false) } : { label: t.value.hideFull, go: () => hide(true) }),
   canHide.value && !photo.value.main && !photo.value.hidden && photos.value.length > 1 && { label: t.value.makeMain, go: makeMain },
-  canRetake.value && { label: t.value.fromGallery, files: true },
-  !held.value && { label: t.value.hold, go: () => { holding.value = true } },
-  props.order.messages_on && { label: props.blocked ? t.value.unblock : t.value.block, go: () => emit('block', !props.blocked) },
+  { label: t.value.share, go: () => { sharing.value = true } },
   earlier.value && { label: t.value.previousPhotos(earlier.value), go: () => emit('past') },
 ].filter(Boolean)))
-const fromGallery = async (e) => {
-  const files = [...e.target.files], b = whole.value.boxes.find((x) => x.number === props.number)
-  e.target.value = ''
-  more.value = false
-  for (const f of files) {
-    try {
-      const p = await queue.add({ order_id: props.order.order_id, order_number: props.order.order_number, customer: props.order.customer, box_number: props.number, box_label: b?.label || null, box_ref: b?.ref || null }, await photoFromFile(f), props.source)
-      show(queue.idOf(p.id))
-    } catch (x) { say({ text: { video: t.value.video, not_photo: t.value.notPhoto, too_big: t.value.tooBig }[x.message] || t.value.shotFailed }) }
-  }
-}
 const change = async (work, done) => {
   saving.value = true
   error.value = ''

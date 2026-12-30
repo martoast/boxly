@@ -21,10 +21,11 @@
  * the same photos: every close-up ≥ 2.5% of the frame; 43 of 56 label-free warehouse
  * patches ~0%, and the few that scored were pieces of real labels.
  *
- * OpenCV.js does the image work (loaded once from jsDelivr, ~3.5 MB, cached a year).
+ * OpenCV.js does the image work (from our own site, public/vendor, ~3.7 MB compressed, cached a year: Mau's camera never depends on somebody else's server).
  */
 
-const CV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@5.0.0-release.1/dist/opencv.js'
+// @techstark/opencv-js 5.0.0-release.1, dist/opencv.js as published (Apache-2.0). Another version = another file name: it is cached for a year
+const CV_URL = '/vendor/opencv-5.0.0-release.1.js'
 
 export type Pt = { x: number; y: number }
 export type LabelFind = {

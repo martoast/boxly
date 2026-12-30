@@ -38,6 +38,9 @@
         @complete="showCompleteOrderModal = true"
       />
 
+      <!-- What we put in each box, before closing it (Alex 2026-12-29): first, when there are any -->
+      <OrderBoxPhotos :key="order.id" class="mt-6" :order-id="order.id" />
+
       <!-- Arrival Proof Image - Show when all packages arrived -->
       <div
         v-if="order.arrival_image_url"
@@ -216,9 +219,6 @@
             </div>
           </div>
 
-          <!-- What we put in each box, before closing it (Alex 2026-12-29) -->
-          <OrderBoxPhotos :key="order.id" :order-id="order.id" />
-
           <!-- Address - Only for shipping orders -->
           <UserOrderAddress v-if="order.order_type !== 'crossing'" :order="order" />
 
@@ -271,11 +271,11 @@
           <OrderProofs :files="order.proof_of_purchase_files || []" :endpoint="`/orders/${order.id}/proofs`"
             :can-delete="['collecting', 'awaiting_packages', 'packages_complete'].includes(order.status)" @update="(f) => (order.proof_of_purchase_files = f)" />
 
-          <!-- Customer status card (where is my package / what's next / when do I pay) -->
-          <OrderStatusCard v-if="!isCrossing" :order="order" />
+          <!-- Customer status card (where is my package / what's next / when do I pay). Paid: the banner on top says it -->
+          <OrderStatusCard v-if="!isCrossing && order.status !== 'paid'" :order="order" />
 
-          <!-- Progress Timeline (hidden for cancelled orders — no live tracker) -->
-          <OrderProgressTimeline v-if="order.status !== 'cancelled'" :order="order" />
+          <!-- Progress Timeline (hidden for cancelled orders — no live tracker — and for paid ones nobody knows whether they left) -->
+          <OrderProgressTimeline v-if="order.status !== 'cancelled' && (isCrossing || paidStage(order) !== 'paid')" :order="order" />
         </div>
 
         <!-- ===== FOOTER: collapsible details + help/WhatsApp ===== -->
@@ -399,6 +399,7 @@ import SuccessBanner from "~/components/SuccessBanner.vue";
 import OrderProgressTimeline from "~/components/OrderProgressTimeline.vue";
 import OrderStatusCard from "~/components/OrderStatusCard.vue";
 import OrderProofs from "~/components/OrderProofs.vue";
+import { paidStage } from "~/utils/orderPaid";
 
 definePageMeta({
   layout: "app",

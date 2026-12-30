@@ -18,7 +18,7 @@
               {{ t.addYourProducts }}
             </h1>
             <p class="text-sm text-gray-500 font-medium">
-              {{ t.orderNumber }} <span class="text-gray-900">#{{ order?.tracking_number }}</span>
+              {{ t.orderNumber }} <span class="text-gray-900">#{{ order?.order_number || order?.tracking_number }}</span>
             </p>
           </div>
           <div v-if="hasItems" class="sm:hidden bg-primary-600 text-white px-3 py-1 rounded-full text-sm font-bold shadow-sm">

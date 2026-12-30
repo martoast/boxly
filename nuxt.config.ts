@@ -240,9 +240,9 @@ export default defineNuxtConfig({
       MAPBOX_API_TOKEN: process.env.MAPBOX_API_TOKEN,
       gtagId: process.env.GTAG_ID,
       inPersonWhatsapp: process.env.IN_PERSON_WHATSAPP || '16194937969',
-      // THE GUIDED PICKUP (2026-12-29): PICKUP_FLOW=1 makes it San Diego's start page and shows it to admins. Off until Alex has seen it:
-      // the pages answer with today's screens and nothing links to them. It needs the API's mailbox-check/visits.
-      pickupFlow: process.env.PICKUP_FLOW === '1',
+      // THE GUIDED PICKUP (2026-12-29), who gets it: "admins" (the default since its release: Mau's screens stay as they are), "1" everybody
+      // (it becomes San Diego's start page), "0" nobody. Keep it equal to the API's own setting (config/mailbox.php rails: admins, on, off).
+      pickupFlow: process.env.PICKUP_FLOW || 'admins',
       // The live video for SEARCH browsers: on (Alex 2026-10-01: show the store while the gallery is built; the card goes
       // the moment the gallery lands). LIVE_VIDEO=0 swaps it for the progress card. Cart adds and checkout always show it.
       liveVideo: process.env.LIVE_VIDEO !== '0',

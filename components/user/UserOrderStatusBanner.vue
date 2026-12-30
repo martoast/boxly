@@ -7,14 +7,14 @@
     <!-- faint gradient wash for a high-tech feel -->
     <div class="pointer-events-none absolute -top-16 -right-10 w-52 h-52 rounded-full blur-3xl opacity-60" :class="tone.wash"></div>
 
-    <div class="relative flex flex-col sm:flex-row sm:items-center gap-4">
+    <div class="relative flex sm:flex-row sm:items-center gap-4" :class="banner.row ? 'items-center' : 'flex-col'">
       <!-- gradient icon tile -->
       <div class="w-12 h-12 rounded-2xl grid place-items-center text-white shadow-md flex-shrink-0" :class="tone.tile">
         <svg class="w-6 h-6" :class="banner.spin ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" :d="banner.icon" /></svg>
       </div>
 
-      <div class="flex-1 min-w-0 text-center sm:text-left">
-        <div class="flex items-center gap-2 justify-center sm:justify-start flex-wrap">
+      <div class="flex-1 min-w-0 sm:text-left" :class="!banner.row && 'text-center'">
+        <div class="flex items-center gap-2 sm:justify-start flex-wrap" :class="!banner.row && 'justify-center'">
           <h3 class="text-base sm:text-lg font-bold text-gray-900">{{ banner.title }}</h3>
           <span v-if="banner.badge" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">✓ {{ banner.badge }}</span>
         </div>
@@ -23,7 +23,7 @@
       </div>
 
       <!-- CTA or status chip -->
-      <div class="flex-shrink-0 w-full sm:w-auto">
+      <div v-if="banner.cta || banner.chip" class="flex-shrink-0 w-full sm:w-auto">
         <NuxtLink
           v-if="banner.cta && banner.cta.kind === 'link'"
           :to="banner.cta.to"
@@ -62,9 +62,10 @@
 
 <script setup>
 import { computed } from 'vue'
+import { paidStage, paidText } from '~/utils/orderPaid'
 const props = defineProps(['order'])
 defineEmits(['complete', 'reopen'])
-const { t: createTranslations } = useLanguage()
+const { t: createTranslations, language } = useLanguage()
 
 const status = computed(() => props.order?.status)
 const hasItems = computed(() => props.order?.items?.length > 0)
@@ -78,6 +79,7 @@ const ICON = {
   card: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z",
   plane: "M13 10V3L4 14h7v7l9-11h-7z",
   coin: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  box: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4",
   checkCircle: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
 }
 
@@ -138,7 +140,7 @@ const banner = computed(() => {
   if (s === 'awaiting_payment')
     return { tone: 'pay', icon: ICON.coin, title: t.value.finalPaymentTitle, desc: t.value.finalPaymentDesc, amount: money(amountDue(o), cur), cta: o.payment_link ? { kind: 'external', href: o.payment_link, label: t.value.payBalance } : null }
   if (s === 'paid')
-    return { tone: 'success', icon: ICON.checkCircle, title: t.value.orderComplete, desc: t.value.orderCompleteDesc }
+    return { tone: paidStage(o) === 'preparing' ? 'info' : 'success', icon: paidStage(o) === 'preparing' ? ICON.box : ICON.checkCircle, row: true, ...paidText(o, language.value === 'en' ? 'en' : 'es') }
   return null
 })
 
@@ -167,8 +169,6 @@ const translations = {
   finalPaymentTitle: { es: "Pago Final Requerido", en: "Final Payment Required" },
   finalPaymentDesc: { es: "Tu paquete fue entregado. Paga el saldo restante.", en: "Your package was delivered. Please pay the remaining balance." },
   payBalance: { es: "Pagar Saldo", en: "Pay Balance" },
-  orderComplete: { es: "¡Orden Completada!", en: "Order Complete!" },
-  orderCompleteDesc: { es: "Gracias por tu pago. Tu orden ha finalizado.", en: "Thank you for your payment. Your order is complete." },
   readyPickupTitle: { es: "¡Listo para Recoger!", en: "Ready for Pickup!" },
   readyPickupDesc: { es: "Tu caja ya está en nuestra bodega de Tijuana, lista para que la recojas.", en: "Your box is at our Tijuana warehouse, ready for pickup." },
   payAndPickup: { es: "Pagar y Recoger", en: "Pay & Pick Up" },

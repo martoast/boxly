@@ -37,7 +37,7 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
   assert.equal(B.progress([{ ...orders[0], needs_check: 2 }]).check, 2)
   assert.equal(B.progress([o(1, [2])], [w(1, 1)]).onlyHere, 1, 'a box with one saved and one still here is not all saved')
   assert.deepEqual(B.progress(orders, [w(2, 1, { removed: true })]).done, 3)
-  assert.deepEqual([3, 1, 0].map((missing) => B.progressText({ missing }, 'es')), ['Faltan 3 cajas', 'Falta 1 caja', 'Todo listo']); assert.equal(B.progressText({ missing: 1 }, 'en'), '1 box to go')
+  assert.deepEqual([3, 1, 0].map((missing) => B.progressText({ missing }, 'es')), ['Faltan 3 cajas', 'Falta 1 caja', 'Todas las cajas listas']); assert.equal(B.progressText({ missing: 1 }, 'en'), '1 box to go')
   console.log('ok - "3 de 6 cajas con fotos"')
 }
 { // rows: one box asks nothing; no boxes yet = one row without a number; leftovers and lost numbers are shown
@@ -162,4 +162,10 @@ const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_ph
   assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Extra Large 80x50x50'), 2), 'Extra Large'); assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Large 60x40x38'), 1), 'Large 66x40x38', 'two called the same: with measures'); assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Large 66x40x38'), 1), 'Large'); assert.equal(B.sizeOf(boxes(null), 1), '')
   assert.deepEqual(B.withTwins([{ order_id: 1, customer: 'Ana' }, { order_id: 2, customer: 'Eva' }, { order_id: 3, customer: 'Ana' }]).map((o) => !!o.twin), [true, false, true])
   console.log('ok - few words')
+}
+{ // the packed box first, then its things as they were taken, also with one still on this phone
+  const res = { boxes: [{ number: 1, photos: [{ id: 1, kind: 'table' }, { id: 2, kind: 'packed' }, { id: 3, kind: 'table' }] }], unassigned: [] }
+  assert.deepEqual(B.photoGroups(res).map((g) => g.photos.map((p) => p.id)), [[2, 1, 3]])
+  assert.deepEqual(B.photoGroups({ ...res, boxes: [{ number: 1, photos: [{ id: 1, kind: 'table' }] }] }, [{ ...w(1, 1), id: 'b', kind: 'packed' }], 1)[0].photos.map((p) => p.id), ['b', 1])
+  console.log('ok - the packed box first')
 }
