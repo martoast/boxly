@@ -149,7 +149,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
   }
 
   // ---- whose is it -------------------------------------------------------------------------------
-  const askCustomers = (scanId: number, q = ''): Promise<S.Customer[]> => $customFetch(`${ns}/label-scans/${scanId}/candidates`, { method: 'POST', body: q ? { q } : {} }).then((r: any) => (r.data || []).slice(0, 3))
+  const askCustomers = (scanId: number, q = ''): Promise<S.Customer[]> => $customFetch(`${ns}/label-scans/${scanId}/candidates`, { method: 'POST', body: q ? { q } : {} }).then((r: any) => (r.data || []).slice(0, q ? 8 : 3))
   async function candidates(item: S.Item) {
     if (!item.scanId) return
     send({ type: 'candidates', scanId: item.scanId, list: await askCustomers(item.scanId).catch(() => []) })

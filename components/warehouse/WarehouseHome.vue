@@ -14,6 +14,7 @@
       <button v-if="state === 'some'" type="button" class="b" @click="start">{{ t.start }}</button>
       <button v-else-if="state === 'failed'" type="button" class="b" @click="load(); look()">{{ t.retry }}</button>
       <div class="rows">
+        <button v-if="nobodys.length" type="button" class="row" @click="asking = true">{{ t.whose }}<span class="red">{{ nobodys.length }}</span><ChevronRightIcon aria-hidden="true" /></button>
         <NuxtLink :to="SAN_DIEGO" class="row"><i v-if="sd.live" class="live" aria-hidden="true" />{{ t.sd }}<span :class="sd.bad && 'red'">{{ sd.text }}</span><ChevronRightIcon aria-hidden="true" /></NuxtLink>
         <NuxtLink to="/app/employee/label-scans" class="row">{{ t.scan }}<span /><ChevronRightIcon aria-hidden="true" /></NuxtLink>
       </div>
@@ -27,6 +28,7 @@
       </div>
     </div>
   </div>
+  <WhoseQueue v-if="asking" :rows="nobodys" :lang="lang" @changed="lookNobodys" @close="asking = false; lookNobodys()" />
   <BoxPhotoFlow v-if="camera" :key="`${camera.order.order_id}-${camera.number}`" :order="live(camera.order)" :number="camera.number" :next="next" :all-done="!next && !count.missing" :lang="lang" ns="/employee" :back="t.backHome" @next="shoot(next.order, next.number)" @close="camera = null" @changed="fresh(camera.order.order_id)" />
 </template>
 
@@ -36,6 +38,8 @@ import '~/components/pickup/pickup.css'
 import '~/components/warehouse/warehouse.css'
 import { ChevronRightIcon } from '@heroicons/vue/24/solid'
 import BoxPhotoFlow from '~/components/admin/BoxPhotoFlow.vue'
+import WhoseQueue from '~/components/warehouse/WhoseQueue.vue'
+import { visibleInterval } from '~/utils/sharedPoll'
 import { progress, todayIn } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 import { firstName, pickupLang } from '~/utils/pickupVisit'
@@ -58,6 +62,15 @@ const start = () => { if (first.value) shoot(first.value.order, first.value.numb
 useBackCloses(() => !!camera.value, () => { camera.value = null })
 const refused = computed(() => queue.waiting.value.filter((p) => p.state === 'refused').length)
 const trouble = computed(() => { const s = queue.summary.value; return s?.unsafe ? t.value.dontClose : s?.stuck ? WORDS[lang.value].stillHere : staleAt.value ? t.value.offline : '' })
+
+// ---- the packages scanned that nobody has said whose they are, in both warehouses ----
+const nobodys = ref([])
+const asking = ref(false)
+const lookNobodys = async () => { try { nobodys.value = (await $customFetch('/employee/label-scans/to-ask')).data } catch (e) { console.warn('[whose]', e?.status) } }
+useBackCloses(() => asking.value, () => { asking.value = false })
+let stopLooking = () => {}
+onMounted(() => { void lookNobodys(); stopLooking = visibleInterval(() => { if (!asking.value) void lookNobodys() }, 60_000) })
+onBeforeUnmount(() => stopLooking())
 
 // ---- San Diego ----
 const { data, look } = useSanDiego()

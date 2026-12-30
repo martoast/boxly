@@ -18,7 +18,7 @@
       <template v-if="!focused">
         <button type="button" class="g" @click="settle('unknown')">{{ t.unknown }}</button>
         <!-- no number was read: it may be a photo of nothing, or he can type it -->
-        <div v-if="!item.tracking" class="two"><button type="button" class="l" @click="emit('retake')">{{ t.retake }}</button><button type="button" class="l" @click="typeNumber">{{ t.type }}</button></div>
+        <div v-if="!item.tracking" class="two"><button v-if="!kept" type="button" class="l" @click="emit('retake')">{{ t.retake }}</button><button type="button" class="l" @click="typeNumber">{{ t.type }}</button></div>
       </template>
     </template>
 
@@ -44,6 +44,7 @@ const props = defineProps({
   t: { type: Object, required: true },
   index: { type: Array, default: null }, // the customers of this session, in memory; null: ask the API instead
   ask: { type: Function, required: true }, // (scanId, q) => Promise<customer[]>
+  kept: Boolean, // asked later: the package is not in his hand, there is no other photo to take
 })
 const emit = defineEmits(['pick', 'unknown', 'other', 'retake'])
 
@@ -64,7 +65,7 @@ const typeNumber = async () => { mode.value = 'number'; await nextTick(); number
 // on the phone, on every letter; from the API only when the list could not be read
 const remote = ref([])
 const looking = ref(false)
-const found = computed(() => (props.index ? searchCustomers(props.index, query.value) : remote.value))
+const found = computed(() => (props.index ? searchCustomers(props.index, query.value, 8) : remote.value))
 let timer = null, asked = 0
 watch(query, (q) => {
   clearTimeout(timer)
