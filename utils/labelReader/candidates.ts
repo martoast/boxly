@@ -78,6 +78,9 @@ const NON_NAME_PATTERNS = [
   /^\s*(?:ship\s*to|deliver\s*to|to|from|ship\s*from|return\s*to)\s*:?\s*$/i,
   /\b(?:usps|ups\s+ground|ups\s+surepost|fedex|ontrac|lasership|dashlink|priority\s+mail|ground\s+advantage|first[-\s]class|tracking\s*#|trk\s*#|weight|lbs?|oz|ref\s*#|order\s*#|inv\s*#|dept\s*#|po\s*#|billing|postage|paid|meter|express|standard|ground\s+saver|last\s+mile|fulfillment|returns?\s+center|distribution)\b/i,
   /^\s*[\d\s\-().+#/:]{5,}\s*$/,
+  // NOT in the port (2026-12-30, the first guided pickup): words printed on the label that were taken for the name. "Home" of "FedEx
+  // Home", Amazon's station "SAN3" read as SANS, a loose "DRIVE" of an address. Alone only.
+  /^\W*(?:home(?:\s+delivery)?|san[s5]\d?|drive|avenue|street|cycle\s*\d*|signature|residential)\W*$/i,
 ];
 
 export function isWarehouseAnchor(text: string): boolean {

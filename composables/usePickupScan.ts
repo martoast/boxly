@@ -83,7 +83,7 @@ export function usePickupScan({ ns, location, nameOf, onSignal, onAgain }: { ns:
     const code = codeOf(barcodes)
     send({ type: 'shot', id, took: captureMs })
     // known from its barcode alone: said at once, without reading the name
-    if (code && s.seen.includes(code)) { wanted = false; return send({ type: 'read', id, tracking: code, name: null, fresh: !byTime }) }
+    if (code && s.seen.includes(code)) { wanted = false; showPhoto(image); return send({ type: 'read', id, tracking: code, name: null, fresh: !byTime }) }
     try {
       const timing: Record<string, any> = { capture_ms: captureMs, photo_orig_bytes: image.size, ...deviceInfo() }
       const t0 = performance.now()

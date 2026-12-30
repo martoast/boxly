@@ -80,6 +80,29 @@ test('same package twice: "Already scanned", not counted, not sent', () => {
   const p = phone(5); p.ok('T1'); p.ok('T2'); p.shoot('T1')
   assert.equal(p.s.note.kind, 'again'); assert.equal(P.done(p.s), 2); assert.equal(p.did('save').length, 2); assert.equal(P.canShoot(p.s), true)
 })
+test('repeated and nobody had said whose it is: he is asked then, and his answer goes to that package (Alex, first real pickup)', () => {
+  const p = phone(26); p.saved(p.shoot('T1'), { tracking_number: 'T1', match_status: 'ambiguous', customer: null, candidates: [] }); p.send({ type: 'unknown' }); p.send({ type: 'answered', scanId: 101 })
+  p.ok('T2'); assert.equal(P.done(p.s), 2)
+  p.shoot('T1'); assert.equal(p.s.phase, 'ask'); assert.equal(p.s.now.scanId, 101); assert.equal(P.canShoot(p.s), false); assert.equal(P.shown(p.s), 2); assert.equal(p.did('save').length, 2)
+  p.send({ type: 'pick', customer: ANA }); assert.deepEqual(p.did('answer').at(-1).answer, { scanId: 101, body: { user_id: 1, needs_check: false } }); assert.equal(p.s.phase, 'aim'); assert.equal(P.done(p.s), 2)
+  p.t += 9000; p.ok('T3'); p.shoot('T1'); assert.equal(p.s.phase, 'aim'); assert.equal(p.s.note.kind, 'again'); assert.equal(p.s.note.name, 'Karla Modelo') // settled: said, not asked again
+})
+test('"I don\'t know" and the box still in front of the camera: not asked again at once', () => {
+  const p = phone(5); p.saved(p.shoot('T1'), { tracking_number: 'T1', match_status: 'none', customer: null, candidates: [] }); p.send({ type: 'unknown' })
+  for (let i = 0; i < 6; i++) { p.t += 900; p.shoot('T1'); assert.equal(p.s.phase, 'aim') }
+})
+test('repeated with a customer: the name is said and a tap changes it, also after a reload', () => {
+  const p = phone(9); p.ok('T1'); p.ok('T2'); p.reload(); p.shoot('T1'); assert.equal(p.s.note.kind, 'again'); assert.equal(p.s.note.name, 'Ana Ejemplo'); assert.equal(P.canShoot(p.s), true)
+  p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'ask'); p.send({ type: 'pick', customer: ANA }); assert.deepEqual(p.did('answer').at(-1).answer, { scanId: 101, body: { user_id: 1, needs_check: false } }); assert.equal(P.done(p.s), 2)
+})
+test('repeated for the API only: one of this visit without a customer is asked about, an old one is only said', () => {
+  const p = phone(9); p.saved(p.shoot('HERS'), { tracking_number: 'HERS', duplicate: true, match_status: 'none', customer: null, candidates: [] }, { scanned: 1 }); assert.equal(p.s.phase, 'ask'); p.send({ type: 'pick', customer: ANA }); assert.equal(P.done(p.s), 1)
+  p.saved(p.shoot('OLD'), { tracking_number: 'OLD', duplicate: true, visit_id: null, match_status: 'none', customer: null }); assert.equal(p.s.phase, 'aim'); assert.equal(p.s.note.kind, 'again')
+})
+test('kept without a signal and then shown again: one question, not another at the end', () => {
+  const p = phone(3), id = p.shoot('T1'); p.send({ type: 'dropped', id }); p.saved(id, { tracking_number: 'T1', match_status: 'none', customer: null, candidates: [] }); assert.equal(P.questions(p.s), 1)
+  p.ok('T2'); p.shoot('T1'); assert.equal(p.s.phase, 'ask'); assert.equal(P.questions(p.s), 0); p.send({ type: 'pick', customer: ANA }); p.ok('T3'); p.wait(4000); assert.equal(p.s.phase, 'end')
+})
 test('the package just done still in front of the camera is not called repeated', () => {
   const p = phone(5); p.ok('T1'); p.t += 2000; p.shoot('T1'); assert.notEqual(p.s.note?.kind, 'again'); assert.equal(P.done(p.s), 1)
   p.t += P.LINGER_MS; p.shoot('T1'); assert.equal(p.s.note.kind, 'again')
@@ -195,7 +218,7 @@ test('two quick taps: the second one never answers a question he has not seen', 
 })
 test('the wrong customer: a tap on the name asks again, until the next label is taken', () => {
   const p = phone(3); p.saved(p.shoot('T1'), { match_status: 'none', candidates: [ANA] }); p.send({ type: 'pick', customer: { id: 9, name: 'Otra' } })
-  p.wait(5000); assert.equal(p.s.note.name, 'Otra'); p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'ask'); assert.equal(P.shown(p.s), 0); assert.equal(p.s.now.candidates[0].id, 1)
+  p.wait(5000); assert.equal(p.s.note.name, 'Otra'); p.send({ type: 'reopen' }); assert.equal(p.s.phase, 'ask'); assert.equal(P.shown(p.s), 1); assert.equal(p.s.now.candidates[0].id, 1)
   p.send({ type: 'pick', customer: ANA }); assert.equal(P.done(p.s), 1); assert.deepEqual(p.s.answers.map((a) => a.body.user_id), [1]) // the first one was not sent yet: only the right one is
   p.send({ type: 'answered', scanId: 101, body: { user_id: 9 } }); assert.equal(p.s.answers.length, 1); p.send({ type: 'answered', scanId: 101, body: p.s.answers[0].body }); assert.equal(p.s.answers.length, 0)
   p.send({ type: 'reopen' }); p.send({ type: 'unknown' }); assert.deepEqual(p.did('answer').at(-1).answer.body, { needs_check: true, user_id: null }) // taken off again

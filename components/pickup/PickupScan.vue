@@ -26,7 +26,7 @@
       <template v-else-if="note?.kind === 'thanks'"><p class="say">{{ noteText }}</p><p>{{ t.first }}</p></template>
       <template v-else-if="note">
         <!-- chosen by hand: a tap on the name asks again -->
-        <button v-if="note.item" type="button" class="got chosen" @click="send({ type: 'reopen' })">✓ {{ noteText }}<small>{{ t.change }}</small></button>
+        <button v-if="note.item" type="button" class="got chosen" :class="note.kind" @click="send({ type: 'reopen' })">{{ note.kind === 'again' ? '' : '✓ ' }}{{ noteText }}<small><template v-if="note.kind === 'again' && note.name">{{ note.name }} · </template>{{ t.change }}</small></button>
         <span v-else class="got" :class="[note.kind, { long: noteText.length > 18 }]">{{ note.kind === 'again' ? '' : '✓ ' }}{{ noteText }}</span>
         <p>{{ !shown(state) ? t.first : left(state) ? t.next : '\u00a0' }}</p>
       </template>

@@ -24,6 +24,8 @@ export type Kept = Item & { state: 'sending' | 'ask' }
 /** What a person said about a saved package; stays here until the API has it. */
 export type Answer = { scanId: number, body: Record<string, unknown>, remove?: boolean } // remove: the photo showed nothing
 export type Note = { kind: 'got' | 'saved' | 'again' | 'thanks', name?: string | null, at: number, until: number, item?: Item } // item: chosen by hand, a tap asks again
+/** A package of this visit the API has. `who`: the customer it is for, when somebody or the label said; `open`: nobody has. */
+export type Had = { item: Item, who: string | null, open: boolean }
 export type State = {
   visit: number, target: number,
   seen: string[] // the packages this phone counted, by key
@@ -36,7 +38,8 @@ export type State = {
   far: boolean // …because it is far; else it fills the view and moving closer does not help
   last: { key: string, at: number, back?: boolean, bare?: Bare } | null // back: it left the view and came again
   later: Kept[], answers: Answer[]
-  told: number[] // the packages he has answered about: never asked again
+  told: number[] // the packages he has answered about: not asked again by itself
+  had: Had[] // what is known of each package, for when he shows it again
   leaving: boolean // "I can't find them": finish with fewer than the target
 }
 export type Row = { id: number, tracking_number?: string | null, recipient_name?: string | null, match_status?: string | null, duplicate?: boolean,
@@ -86,7 +89,7 @@ export const LINGER_MS = 6000 // the package just done still in front of the cam
 export const BACK_MS = 2000 // put down and shown again is, but not while he is still putting it down
 
 export const start = (visit: number, target: number, now: number): State => ({
-  visit, target, seen: [], base: 0, phase: 'aim', now: null, since: now, note: null, unread: null, lost: null, far: false, last: null, later: [], answers: [], told: [], leaving: false,
+  visit, target, seen: [], base: 0, phase: 'aim', now: null, since: now, note: null, unread: null, lost: null, far: false, last: null, later: [], answers: [], told: [], had: [], leaving: false,
 })
 
 export const done = (s: State) => s.seen.length + s.base
@@ -119,12 +122,21 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
   const aim = (patch: Partial<State> = {}) => to({ phase: 'aim', now: null, since: now, unread: null, lost: null, ...patch })
   const note = (kind: Note['kind'], name: string | null = null, ms = GOT_MS) => ({ note: { kind, name, at: now, until: now + ms } as Note })
   const signal = (kind: 'ok' | 'ask' | 'again') => effects.push({ do: 'signal', kind })
-  /** Same package twice: said once, never counted. The one just done, still in view, is not said at all. */
-  const again = (key: string, fresh = false) => {
+  const know = (item: Item, who: string | null, open: boolean) => to({ had: [...s.had.filter((h) => h.item.scanId !== item.scanId && h.item.key !== item.key), { item, who, open }] })
+  /** Same package twice: never counted. Nobody has said whose it is: he is asked now (Alex 2026-12-30: "it should give you the option to
+   *  clarify whose that was"). Else its customer is said, and a tap changes it. The one just done, still in view, is not said at all. */
+  const again = (key: string, fresh = false, name: string | null = null) => {
     const last = s.last?.key === key ? s.last : null, back = !!last && (fresh || !!last.back)
     const lingering = !!last && now - last.at < (back ? BACK_MS : LINGER_MS)
-    aim(lingering ? { last: back ? { ...last!, back } : { key, at: now } } : { ...note('again'), last: { key, at: now } })
-    if (!lingering) signal('again')
+    if (lingering) return aim({ last: back ? { ...last!, back } : { key, at: now } })
+    const h = s.had.find((x) => x.item.key === key)
+    if (!h) aim({ ...note('again', name), last: { key, at: now } })
+    else if (h.open) {
+      to({ phase: 'ask', now: h.item, since: now, note: null, unread: null, lost: null, last: { key, at: now }, later: s.later.filter((x) => x.scanId !== h.item.scanId) })
+      if (!h.item.candidates) effects.push({ do: 'ask', item: h.item })
+      return signal('ask')
+    } else aim({ note: { ...note('again', h.who, CHOSEN_MS).note, item: h.item }, last: { key, at: now } })
+    signal('again')
   }
   const keep = () => {
     const item = s.now!
@@ -143,6 +155,7 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
     const a = { scanId: was.scanId, body: full }
     const item: Item = { ...was, key: typed || was.key, tracking: was.tracking || typed }
     settle(a, s.seen.includes(was.key) ? add(drop(s.seen, was.key), item.key) : s.seen)
+    know(item, name, !!full.needs_check)
     signal('ok')
     const said = (ms: number) => (name ? note('got', name, ms) : note('saved', null, ms))
     if (s.phase === 'questions') return to({ later: s.later.filter((x) => x.id !== was.id), now: null, since: now, ...said(NEXT_ASK_MS) })
@@ -213,6 +226,8 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
         if (s.seen.includes(e.tracking)) { again(e.tracking, e.fresh); break }
         const before = s.answers.find((a) => a.scanId === bare.scanId)?.body
         settle({ scanId: bare.scanId, body: { needs_check: bare.check, ...before, tracking_number: e.tracking, ...(before?.user_id ? { needs_check: false } : {}) } }, add(drop(s.seen, s.last!.key), e.tracking))
+        const h = s.had.find((x) => x.item.scanId === bare.scanId)
+        if (h) know({ ...h.item, key: e.tracking, tracking: e.tracking }, h.who, h.open)
         aim({ last: { key: e.tracking, at: now }, ...note('saved') })
         break
       }
@@ -238,10 +253,12 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
       if (s.phase === 'saving' && s.now?.id === e.id) {
         const item = patch(s.now)
         if (!ours(row, s.now, e.added)) { // the warehouse has it already: never counted twice (one the other person scanned is in `scanned`)
-          again(item.key)
+          if (row.visit_id === s.visit && !s.had.some((h) => h.item.key === item.key)) know(item, row.customer?.name || null, !sure(row)) // scanned by the other person, or before this phone forgot
+          again(item.key, false, row.customer?.name || null)
           rebase(e.scanned)
           break
         }
+        know(item, row.customer?.name || null, !sure(row))
         if (sure(row)) {
           aim({ seen: add(s.seen, item.key), last: { key: item.key, at: now }, ...note('got', row.customer?.name || item.name) })
           rebase(e.scanned)
@@ -262,6 +279,7 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
       const known = s.told.includes(row.id) || s.now?.scanId === row.id || s.later.some((x) => x.id !== e.id && x.scanId === row.id)
       if (s.last?.bare?.id === e.id) to({ last: { ...s.last, key: item.key, bare: { ...s.last.bare, scanId: row.id, name: item.name } } })
       to({ seen: mine ? add(drop(s.seen, kept.key), item.key) : drop(s.seen, kept.key) }) // it was an old package after all: not counted
+      if (mine && !known) know(item, row.customer?.name || null, !sure(row))
       if (!mine || known || sure(row)) to({ later: s.later.filter((x) => x.id !== e.id) })
       else to({ later: s.later.map((x) => (x.id === e.id ? { ...item, state: 'ask' as const } : x)) })
       rebase(e.scanned)
@@ -311,8 +329,8 @@ export function next(s: State, e: Event): { state: State, effects: Effect[] } {
   return { state: s, effects }
 }
 
-/** The number on the screen: a package still being asked about is not done yet. */
-export const shown = (s: State) => (s.phase === 'ask' && s.now && s.seen.includes(s.now.key) ? done(s) - 1 : done(s))
+/** The number on the screen: a package being asked about for the first time is not done yet. One asked about again already was. */
+export const shown = (s: State) => (s.phase === 'ask' && s.now && s.seen.includes(s.now.key) && !s.told.includes(s.now.scanId!) ? done(s) - 1 : done(s))
 
 // ---- a reload, a locked phone, a call ------------------------------------------------------------
 export const pack = (s: State) => JSON.stringify(s)
@@ -325,7 +343,7 @@ export function unpack(text: string | null, visit: number, now: number): State |
   let s: State
   try { s = JSON.parse(text || '') } catch { return null }
   if (!s || s.visit !== visit || !Array.isArray(s.seen) || !Array.isArray(s.later) || !Array.isArray(s.answers)) return null
-  s = { ...s, base: s.base || 0, told: s.told || [], far: false, note: null, unread: null, lost: null, since: now }
+  s = { ...s, base: s.base || 0, told: s.told || [], had: s.had || [], far: false, note: null, unread: null, lost: null, since: now }
   if (s.phase === 'reading') s = { ...s, phase: 'aim', now: null }
   if (s.phase === 'saving' && s.now) s = { ...s, phase: 'aim', later: [...s.later, { ...s.now, retried: true, state: 'sending' }], seen: add(s.seen, s.now.key), now: null }
   if (s.phase === 'wrap' || (s.phase === 'questions' && !s.now)) s = { ...s, phase: 'aim' }
