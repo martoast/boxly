@@ -4,7 +4,7 @@ import { pickerCards, resolveTypedPick, pickerCardsAsText, pickerCardPhoto } fro
 import { streamText, tool, convertToModelMessages, stepCountIs, createUIMessageStreamResponse } from 'ai'
 import { extractText, getDocumentProxy } from 'unpdf'
 import { z } from 'zod'
-import { itemUnits, itemKg, isUnboxable, archetypeOf, fitTier, ARCH_LABEL } from '../utils/boxMath'
+import { isLongThin, itemUnits, itemKg, isUnboxable, archetypeOf, fitTier, ARCH_LABEL } from '../utils/boxMath'
 import { FALLBACK_KNOWLEDGE } from '../utils/boxlyKnowledge'
 import { chatModel, isAnthropic, providerOptions, hasModelKey } from '../utils/aiProvider'
 import { ageGalleries, windowMessages, withContextOnLastUser, dropToolParts, legacyToolsAsText, contextStats, WINDOW_DEFAULTS } from '../utils/chatContext'
@@ -1200,7 +1200,14 @@ export default defineEventHandler(async (event) => {
   const keepBlock = keepAsIs
     ? `THE SHOPPER WANTS TO KEEP THE BOX AS IT IS ("${newestText.slice(0, 120)}"): add NOTHING new — not a product they only looked at, not one whose card is open. If they mean dropping other items, call show_shipment with ONLY the items they keep; otherwise call no tool and confirm in one short line what stays in the box and invite them to tap Finalizar.`
     : ''
-  const ctx = [summaryBlock(summaryState), shopperContext(!!token, shoppingProfile, savedProducts), narrowBlock(mustNarrow), liveBlock, cartEventBlock, bareStoreBlock, cartLinkBlock, qtyBlock, keepBlock].filter(Boolean).join('\n\n')
+  // Something long and thin (a guitar, skis, golf clubs) ships, as a Large (Alex 2026-12-30). With the rule only in the system prompt the model still judged it by its
+  // length and refused it: said right here, with today's price, it answers it right.
+  const longThin = isLongThin(plainText(String(question || '')))
+  const largePrice = longThin ? (await boxGuide()).find((b) => b.key === 'L')?.price_mxn : null
+  const longThinBlock = longThin
+    ? `FACT FOR THIS MESSAGE: it is about something long and thin (a guitar, a bass, a music keyboard, skis, golf clubs, a fishing rod…). BOXLY SHIPS IT, always in ONE caja Grande (Large), with or without its case, whatever it measures or weighs${largePrice ? `: $${largePrice.toLocaleString('en-US')} MXN door to door` : ''}. Asked about shipping, the box or the cost: answer exactly that in one or two short lines, in the shopper's language, with no tool, no WhatsApp card, no other box and no weight or size figure. If they want to BUY one, search it like any product (live_gallery). It is never refused and never too big.`
+    : ''
+  const ctx = [summaryBlock(summaryState), shopperContext(!!token, shoppingProfile, savedProducts), narrowBlock(mustNarrow), liveBlock, cartEventBlock, bareStoreBlock, cartLinkBlock, qtyBlock, keepBlock, longThinBlock].filter(Boolean).join('\n\n')
   // History → model, bounded (see server/utils/chatContext.ts):
   //  1. old galleries collapse to a one-line marker (the products stay in the registry),
   //  2. hysteresis window (MAX 14 msgs / 6k tokens → keep 8; hard cap 9k),

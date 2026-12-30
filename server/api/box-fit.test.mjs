@@ -166,7 +166,7 @@ ok('a deck of cards is not a chip set', itemKg('Copag 1546 Playing Cards') !== 7
   // The drift this fix closed: boxMath had no rigid_large, so the cost card sized
   // the same console at the 0.40 default while the box card said 2.20.
   ok('the pricing ladder agrees about the console', itemUnits(ps3) === 2.20);
-  ok('…and about the handlebar', boxForLoad(itemUnits(bar), itemKg(bar)).key === 'XL');
+  ok('…and about the handlebar: long and thin ships as a Large (Alex 2026-12-30)', boxForLoad(itemUnits(bar), itemKg(bar)).key === 'L');
 }
 for (const n of ['PlayStation 5 Digital', 'Xbox Series X', 'Nintendo Switch OLED', 'Ninja Air Fryer 8qt', 'Samsung 27" Monitor'])
   ok(`"${n}" is bulky rigid`, archetypeFromName(n) === 'rigid_large');

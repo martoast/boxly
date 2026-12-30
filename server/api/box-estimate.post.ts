@@ -23,7 +23,7 @@ toiletry = lotion, body mist, shampoo, body wash, deodorant, sunscreen, wipes
 rigid_medium = candles, tumblers/Stanley/water bottles, small electronics (speaker, headphones, camera), toys in a box
 rigid_large = consoles, monitors, printers, microwaves, air fryers, vacuums
 fragile = lamps, glass, mirrors, decor
-oversize_long = guitar, skateboard, golf clubs, bike parts longer than 60 cm
+oversize_long = long and thin: guitar or bass, music keyboard, skis, snowboard, skateboard, golf clubs, fishing rod, bike parts longer than 60 cm
 oversize_freight = does not fit any box: mattress, pool, sofa, fridge, washer, big TV (40"+), treadmill, bicycle
 Rules: "un par de tenis" = 1 pair (shoes, 1). No number → 1. A vague amount ("varias playeras", "ropa para un mes") → a typical guess (5-10).
 Only things the shopper said; ignore greetings, stores, prices and sizes. At most 30 items.`

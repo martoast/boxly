@@ -44,7 +44,10 @@ export const ARCHETYPE_VOL: Record<string, number> = {
   shoes: 1.50, // a boxed pair
   bulky_soft: 0.80, // boots, thick coats, blankets, pillows, helmets
   fragile: 2.00, // lamps, glass, decor — awkward, poor packing efficiency
-  oversize_long: 21, // guitar, skateboard, golf clubs, handlebar — its own box, ~full
+  // LONG AND THIN SHIPS AS A LARGE, whatever its length (Alex, 2026-12-30: a lead's bass was quoted a Jumbo, $8,200 instead of $5,600; the
+  // same for keyboards, skis, golf clubs, fishing rods). It fills the L by itself: over what the ML takes with the packers' squeeze
+  // (12.94), under the L's (14.4). It was 21, an XL.
+  oversize_long: 13, // guitar, bass, music keyboard, skis, snowboard, skateboard, golf clubs, fishing rod
   // NOT A VOLUME. An above-ground pool, a mattress, a fridge, a sofa: no box on
   // the ladder has a side long enough, so there is no number of shoe-units that
   // makes the answer true. Freight items are EXCLUDED from the volume sum and
@@ -217,7 +220,10 @@ const RE_FREIGHT_ACCESSORY = /\b(?:float|floatie|lounger|flotador|noodle|cover|f
 //
 // Found chasing the wipes (Alex, 2026-09-21). Anchor anything short enough to live
 // inside another word; a suffix-only \b (coats?\b) still lets raincoat through.
-const RE_OVERSIZE_LONG = /guitar|guitarra|\bbass guitar|skateboard|patineta|longboard|\bskate\b|snowboard|surfboard|tabla de surf|golf club|palos de golf|hockey stick|fishing rod|ca[nñ]a de pescar|violonc|\bcello\b|keyboard piano|\bpiano\b|handlebar|manubrio|bike frame|cuadro de bici|bicycle frame|\bfork(?:s)? (?:bike|bicycle|bmx)|seatpost|\btijas?\b|\bskis?\b|\besqu[ií]e?s?\b|baseball bat|bate de b[eé]isbol|paddle ?board|\bremos?\b/i
+// The instrument itself, never what goes with it (strings, a pedal, a stand) nor the fish or the drum called bass.
+const RE_GUITAR = /guitar|\bbajo (?:el[eé]ctrico|ac[uú]stico|de \d cuerdas|sire|fender|ibanez)|\b(?:electric|acoustic|\d[- ]string) bass\b|\bbass \d[- ]string|\bmarcus miller\b|stratocaster|telecaster|les paul/i
+const RE_GUITAR_PART = /(?<!\d[- ])\bstrings?\b|\b(?:cuerdas? (?:de|para)|picks?|p[uú]as?|pedals?|pedales?|straps?|correas?|stands?|soportes?|hangers?|tuners?|afinador(?:es)?|capos?|cejillas?|cables?|amp(?:s|lifiers?)?|amplificador(?:es)?|pickups?|pastillas?|knobs?|bridge|puente|humidifiers?|polish|books?|libros?|toys?|juguetes?|hero|controllers?|t-?shirts?|playeras?|keychains?|llaveros?|ornaments?|lego|miniature|miniatura|wall mount|(?:bag|case|funda|estuche) (?:for|para|only|solo))\b/i
+const RE_OVERSIZE_LONG = /skateboard|teclado musical|piano digital|sintetizador|synthesizer|palo de golf|patineta|longboard|\bskate\b|snowboard|surfboard|tabla de surf|golf club|palos de golf|hockey stick|fishing rod|ca[nñ]a de pescar|violonc|\bcello\b|keyboard piano|\bpiano\b|handlebar|manubrio|bike frame|cuadro de bici|bicycle frame|\bfork(?:s)? (?:bike|bicycle|bmx)|seatpost|\btijas?\b|\bskis?\b|\besqu[ií]e?s?\b|baseball bat|bate de b[eé]isbol|paddle ?board|\bremos?\b/i
 const RE_SHOES = /\bshoes?\b|sneaker|\btenis\b|\bboots?\b|\bbotas?\b|cleats?\b|\bsandal|\bheels?\b|loafer|zapat/i
 // A JAR CANDLE IS A GLASS JAR OF WAX (~1,100-1,500 cm3, ~0.75 kg): rigid_medium, like a tumbler. Decided by the NAME, never the
 // model (live 2026-12-06, #1849: the model called the same Bath & Body Works 3-wick candles "Frágil" on one turn and "Pequeño" on
@@ -238,6 +244,7 @@ export function archetypeFromName(name: string): string | null {
   // Freight first: a "65 inch TV" is also a TV, and an above-ground pool frame
   // is also a frame. The biggest classification has to win.
   if ((RE_OVERSIZE_FREIGHT.test(t) || RE_BIG_TV.test(t)) && !RE_FREIGHT_ACCESSORY.test(t)) return 'oversize_freight'
+  if (RE_GUITAR.test(t)) return RE_GUITAR_PART.test(t) ? null : 'oversize_long'
   if (RE_OVERSIZE_LONG.test(t)) return 'oversize_long'
   if (RE_CANDLE.test(t)) return 'rigid_medium'
   if (RE_SHOES.test(t)) return 'shoes'
@@ -262,10 +269,13 @@ export function archetypeFromName(name: string): string | null {
  */
 export function archetypeOf(name: string, type?: string | null): string | null {
   const byName = archetypeFromName(name || '')
-  if (byName === 'oversize_freight') return byName
+  if (byName === 'oversize_freight' || (byName === 'oversize_long' && RE_GUITAR.test(name || ''))) return byName
   if (RE_CANDLE.test(name || '') && byName === 'rigid_medium') return byName // the same candle, the same size, every turn
   return (type && ARCHETYPE_VOL[type] !== undefined) ? type : byName
 }
+
+/** A question about shipping something long and thin (a guitar, skis): it goes as a Large. A piano is furniture. */
+export const isLongThin = (text: string): boolean => archetypeFromName(text) === 'oversize_long' && !/(?<!keyboard )\bpianos?\b(?! digital)/i.test(text)
 
 /** True when no box on the ladder can take this item at all. */
 export function isUnboxable(name: string, type?: string | null): boolean {
