@@ -38,7 +38,6 @@
           <template v-else-if="from">
             <button v-if="from === 'grid' && canRetake" type="button" :disabled="saving" class="h-[68px] w-full rounded-[20px] bg-primary-500 text-[21px] font-bold text-white hover:bg-primary-600 disabled:opacity-50" @click="retaking = photo">{{ proof ? t.takeAnother : t.retake }}</button>
             <button v-if="!proof" type="button" :disabled="saving" class="w-full rounded-[20px] font-bold" :class="from === 'grid' ? 'mt-3 h-[58px] bg-slate-100 text-lg' : 'h-[68px] bg-slate-100 text-[21px]'" @click="emit('remove', photo)">{{ t.del }}</button>
-            <button v-if="!held" type="button" class="mt-1 h-12 w-full text-base font-semibold text-gray-500" @click="holding = true">{{ t.hold }}</button>
           </template>
           <template v-else>
             <!-- a photo without a box: the one question -->
@@ -48,21 +47,18 @@
             </template>
             <button v-else-if="canRetake" type="button" :disabled="saving" class="h-[68px] w-full rounded-[20px] bg-primary-500 text-[21px] font-bold text-white hover:bg-primary-600 disabled:opacity-50" @click="retaking = photo">{{ proof ? t.takeAnother : t.retake }}</button>
             <button v-if="!proof" type="button" :disabled="saving" class="mt-1 h-12 w-full text-base font-semibold text-gray-500" @click="photo.local ? (asking = true) : remove()">{{ t.del }}</button>
-            <button v-if="office && !held" type="button" class="h-12 w-full text-base font-semibold text-gray-500" @click="holding = true">{{ t.hold }}</button>
           </template>
         </footer>
       </div>
     </div>
   </Teleport>
   <BoxPhotoCamera v-if="retaking" :order="whole" :number="number" :replaces="retaking" :lang="lang" :source="source" @close="retaking = null; root?.focus()" @taken="retaken" />
-  <BoxPhotoHoldSheet v-if="from" :open="holding" quick :order="whole" :number="number" :photos="photos" :picked="photo ? [photo.id] : []" :lang="lang" @close="holding = false" @saved="holding = false; say({ text: t.holdSaid }); emit('changed')" />
   <template v-if="office">
     <MailboxSheet :open="more" :title="t.more" :close-label="t.close" @close="more = false">
       <p v-if="photo" class="text-[15px] leading-snug text-gray-600"><span v-for="d in details" :key="d" class="block break-words">{{ d }}</span></p>
       <button v-for="a in extra" :key="a.label" type="button" class="flex min-h-[56px] w-full items-center border-b border-gray-100 text-left text-[17px] font-semibold last:border-0" @click="more = false; a.go()">{{ a.label }}</button>
     </MailboxSheet>
     <BoxPhotoMoveSheet :open="moving" :order="whole" :number="number" :lang="lang" :ns="ns" :saving="saving" :error="error" @close="moving = false" @move="move" />
-    <BoxPhotoHoldSheet :open="holding" :order="whole" :number="number" :photos="photos" :picked="photo ? [photo.id] : []" :lang="lang" @close="holding = false" @saved="holding = false; say({ text: t.holdSaid }); emit('changed')" />
     <BoxPhotoShareSheet :open="sharing" :order="whole" :groups="group ? [group] : []" :lang="lang" @close="sharing = false" />
   </template>
 </template>
@@ -71,7 +67,6 @@
 import { EllipsisHorizontalIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BoxPhotoStrip from '~/components/BoxPhotoStrip.vue'
 import BoxPhotoCamera from '~/components/admin/BoxPhotoCamera.vue'
-import BoxPhotoHoldSheet from '~/components/admin/BoxPhotoHoldSheet.vue'
 import MailboxSheet from '~/components/admin/MailboxSheet.vue'
 import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoShareSheet from '~/components/admin/BoxPhotoShareSheet.vue'
@@ -173,7 +168,6 @@ const say = (n) => {
 const moving = ref(false)
 const sharing = ref(false)
 const more = ref(false)
-const holding = ref(false)
 const asking = ref(false)
 // ---- the order page's "⋯". A photo still on this phone can be moved, shared, reported or deleted; the rest needs the API to have it
 const canHide = computed(() => !photo.value?.local && props.number != null && !photo.value?.needs_check)

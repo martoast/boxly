@@ -40,7 +40,6 @@
             </button>
             <button v-if="g.number != null || !order.boxes.length" type="button" :aria-label="g.photos.length ? t.takeMore : t.take" style="aspect-ratio: 1" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-gray-300 px-1 text-center text-xs font-semibold leading-tight text-gray-700 min-[380px]:text-[13px] hover:bg-gray-50" @click="camera = { number: g.number, add: !!rowOf(g)?.done }"><CameraIcon class="h-7 w-7" aria-hidden="true" />{{ g.photos.length ? '' : t.take }}</button>
           </div>
-          <button v-if="canHold(g)" type="button" class="-mb-2 mt-1 flex h-11 items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-gray-900" @click="holding = g"><FlagIcon class="h-5 w-5" aria-hidden="true" />{{ t.hold }}</button>
         </li>
       </ul>
       <!-- they are in the "⋯" of a photo; when none is left, here -->
@@ -52,7 +51,6 @@
       <BoxPhotoViewer v-if="viewer" :key="viewer.past" :order="order" :number="viewer.number" :start="viewer.start" :past="viewer.past" office source="admin" :detail="detail" :lang="lang" :ns="ns" @close="viewer = null" @changed="read()" @add="(n) => { viewer = null; camera = { number: n } }" @past="viewer = { number: viewer.number, past: true }" />
       <BoxPhotoMoveSheet :open="!!choosing" :order="choosing ? orderOfPhoto(choosing, [order]) : null" :number="choosing?.box_number ?? null" :lang="lang" :ns="ns" @close="choosing = null" @move="(to) => { const p = choosing; choosing = null; queue.move(p.id, to) }" />
     </template>
-    <BoxPhotoHoldSheet v-if="order" :open="!!holding" :order="order" :number="holding?.number ?? null" :photos="holding?.photos || []" :lang="lang" @close="holding = null" @saved="holding = null; toast.show({ message: t.holdSaid, type: 'success' }); read()" />
     <BoxPhotoResolveSheet :hold="resolving" :lang="lang" :saving="saving" :error="error" @close="resolving = null" @save="resolve" />
   </section>
 </template>
@@ -61,7 +59,6 @@
 import { ArrowUpTrayIcon, BellIcon, BellSlashIcon, CameraIcon, CheckCircleIcon, EyeSlashIcon, FlagIcon, PhotoIcon } from '@heroicons/vue/24/outline'
 import { StarIcon } from '@heroicons/vue/24/solid'
 import BoxPhotoFlow from '~/components/admin/BoxPhotoFlow.vue'
-import BoxPhotoHoldSheet from '~/components/admin/BoxPhotoHoldSheet.vue'
 import BoxPhotoMark from '~/components/admin/BoxPhotoMark.vue'
 import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoQueueBar from '~/components/admin/BoxPhotoQueueBar.vue'
@@ -116,8 +113,6 @@ const camera = ref(null)
 const viewer = ref(null)
 const choosing = ref(null)
 const resolving = ref(null)
-const holding = ref(null) // the box that may not be shippable
-const canHold = (g) => g.photos.length > 0 && (g.number != null || !order.value.boxes.length) && !order.value.gone && !order.value.cancelled && !marks(g).some((h) => !h.resolved_at)
 useBackCloses(() => !!(camera.value || viewer.value), () => { camera.value = null; viewer.value = null; read() })
 
 const saving = ref(false)
