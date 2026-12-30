@@ -81,6 +81,16 @@
           <p class="mt-2 text-[17px] font-semibold" :class="est.fits ? 'text-gray-900' : 'text-red-600'">{{ headline }}</p>
           <p class="mt-0.5 text-[13px] text-gray-500 min-h-[20px]">{{ detail }}</p>
         </div>
+        <!-- shoes: with or without their boxes is what decides the size, so each answer says its box and price -->
+        <div v-if="shoeChoices" class="mt-4 mx-auto max-w-[380px]" role="group" :aria-label="t.shoeQuestion">
+          <p class="text-center text-[15px] font-semibold text-gray-900">{{ t.shoeQuestion }}</p>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <button v-for="c in shoeChoices" :key="c.label" type="button" :aria-pressed="shoeBoxes === c.value" class="rounded-2xl px-3 py-2.5 text-center transition active:scale-[.98]" :class="shoeBoxes === c.value ? 'bg-primary-50 ring-2 ring-primary-600' : 'bg-white ring-1 ring-gray-300 hover:bg-gray-50'" @click="pickShoeBoxes(c.value)">
+              <span class="block text-[15px] font-semibold text-gray-900">{{ c.label }}</span>
+              <span class="block text-[13px] text-gray-600">{{ c.box }}</span>
+            </button>
+          </div>
+        </div>
         <!-- things no box takes -->
         <div v-if="est.freight.length" class="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-[13px] text-red-700 text-center">
           {{ t.freight }} <span class="font-semibold">{{ est.freight.map((l) => l.name).join(', ') }}</span>.
@@ -138,7 +148,7 @@
  * search's own box model, so this, the cards and the chat agree. Lines are fixed with − / + / × (no new AI call); the tiles stay
  * behind "elegir de la lista" for people who would rather not type. The box is drawn to each size's real proportions at one scale.
  */
-import { ESTIMATE_ITEMS, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor } from '~/utils/boxEstimate'
+import { ESTIMATE_ITEMS, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor, saidShoeBoxes } from '~/utils/boxEstimate'
 import { trackEvent } from '~/utils/track'
 
 defineProps({ ctaLink: { type: String, default: '/register' } })
@@ -166,8 +176,11 @@ const t = createTranslations({
   freight: { es: 'No cabe en ninguna caja:', en: 'Does not fit any box:' },
   noBox: { es: 'No cabe en caja', en: 'No box fits' },
   whatsapp: { es: 'Escríbenos por WhatsApp', en: 'Message us on WhatsApp' },
+  shoeQuestion: { es: '¿Quieres incluir las cajas de los zapatos?', en: 'Do you want to include the shoe boxes?' },
+  withoutBoxes: { es: 'Sin cajas', en: 'Without boxes' },
+  withBoxes: { es: 'Con cajas', en: 'With boxes' },
   error: { es: 'No pudimos calcular, intenta otra vez.', en: 'Could not calculate, try again.' },
-  note: { es: 'Estimación aproximada: depende de cómo se empaque. Los tenis cuentan con su caja. El límite es por volumen o peso, lo que llegue primero.', en: 'Rough estimate: it depends on packing. Sneakers count with their box. The limit is volume or weight, whichever comes first.' },
+  note: { es: 'Estimación aproximada: depende de cómo se empaque. El límite es por volumen o peso, lo que llegue primero.', en: 'Rough estimate: it depends on packing. The limit is volume or weight, whichever comes first.' },
 })
 const examples = computed(() => (language.value === 'en'
   ? ['8 T-shirts and 2 pairs of sneakers', '5 hoodies and a backpack', '3 perfumes, 6 body mists and 4 candles', '20 jeans and 10 hoodies']
@@ -185,6 +198,8 @@ const showList = ref(false)
 // sizes was thrown back to the fitting one on every +1, 2026-12-10): that box just fills, or overflows in red. Only Vaciar resets it.
 const view = ref(null)
 const boxEl = ref(null)
+// with their boxes or not: null = not answered yet (the box shown is without them, how shoes usually ship)
+const shoeBoxes = ref(null)
 
 // same thing twice = one line with both quantities
 function merge(items) {
@@ -203,9 +218,10 @@ async function ask(said) {
     const r = await $fetch('/api/box-estimate', { method: 'POST', body: { text: words } })
     if (!r?.items?.length) { trackEvent('estimate_made', { text: words.slice(0, 300), error: 'nothing_understood', source: r?.source }); throw new Error('empty') }
     merge(r.items)
+    shoeBoxes.value = saidShoeBoxes(words) ?? shoeBoxes.value
     // Telemetry (Alex 2026-12-19: "track what it responds, to see if it is doing its job right"): what was written, what the
     // estimator understood, and the box it recommends for the whole list now
-    const rec = estimateLines(lines.value, null)
+    const rec = estimateLines(lines.value, null, !!shoeBoxes.value)
     trackEvent('estimate_made', {
       text: words.slice(0, 300), items: r.items.slice(0, 10).map((i) => `${i.quantity}× ${i.name}`), box: rec.box?.key,
       boxes: rec.boxes, pct: Math.min(999, Math.round(rec.pct || 0)), kg: Math.round((rec.kg || 0) * 10) / 10, source: r.source,
@@ -222,10 +238,15 @@ async function ask(said) {
 }
 const bump = (i, n) => { const l = lines.value[i]; l.quantity = Math.max(1, Math.min(500, l.quantity + n)) }
 const removeLine = (i) => { lines.value.splice(i, 1) }
-const clear = () => { lines.value = []; view.value = null }
+const clear = () => { lines.value = []; view.value = null; shoeBoxes.value = null }
 const addTile = (it) => merge([lineFor(it[language.value] || it.es, 1, it.arch)])
 
-const est = computed(() => estimateLines(lines.value, view.value))
+const est = computed(() => estimateLines(lines.value, view.value, !!shoeBoxes.value))
+const shoeChoices = computed(() => (!lines.value.some((l) => l.arch === 'shoes' && !l.unboxable) ? null : [false, true].map((value) => {
+  const e = estimateLines(lines.value, null, value), n = e.boxes, cost = (prices.value[e.fit.key] || 0) * n
+  return { value, label: value ? t.value.withBoxes : t.value.withoutBoxes, box: `${n > 1 ? `${n} ${t.value.boxesWord}` : t.value.box} ${e.fit.key}${cost ? ` · $${cost.toLocaleString('en-US')}` : ''}` }
+})))
+const pickShoeBoxes = (value) => { shoeBoxes.value = value; view.value = null; trackEvent('estimate_shoe_boxes', { with_boxes: value, box: est.value.fit.key }) }
 const price = computed(() => prices.value[est.value.box.key] || 0)
 const isEs = computed(() => language.value !== 'en')
 const waLink = computed(() => `https://wa.me/16195591910?text=${encodeURIComponent(isEs.value ? `Hola! Quiero enviar: ${est.value.freight.map((l) => l.name).join(', ')}` : `Hi! I want to ship: ${est.value.freight.map((l) => l.name).join(', ')}`)}`)

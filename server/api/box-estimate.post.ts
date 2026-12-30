@@ -17,7 +17,7 @@ Output each distinct item once: a SHORT name in the shopper's language (default 
 flat_soft = t-shirts, blouses, leggings, shorts, underwear, socks, swimwear, dresses (fold flat)
 medium_soft = jeans, pants, sweatpants/joggers, hoodies/sweatshirts, sweaters, light jackets
 bulky_soft = thick/winter coats, puffer jackets, backpacks, handbags/purses (they keep their shape), blankets, pillows, plush toys, boots, helmets
-shoes = a pair of sneakers or shoes IN ITS BOX (quantity = number of pairs)
+shoes = a pair of sneakers or shoes, with or without its box (quantity = number of pairs; the shoe box is never an item of its own)
 rigid_small = perfume, makeup, jewelry, watches, sunglasses, phone cases, cables, small accessories
 toiletry = lotion, body mist, shampoo, body wash, deodorant, sunscreen, wipes
 rigid_medium = candles, tumblers/Stanley/water bottles, small electronics (speaker, headphones, camera), toys in a box

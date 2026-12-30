@@ -16,7 +16,7 @@ export const ESTIMATE_ITEMS = [
   { key: 'hoodie', arch: 'medium_soft', color: '#a78bfa', es: 'Sudadera', en: 'Hoodie' },
   { key: 'jacket', arch: 'medium_soft', color: '#c084fc', es: 'Chamarra ligera', en: 'Light jacket' },
   { key: 'coat', arch: 'bulky_soft', color: '#7c3aed', es: 'Abrigo grueso', en: 'Winter coat' },
-  { key: 'shoes', arch: 'shoes', color: '#f97316', es: 'Tenis (en su caja)', en: 'Sneakers (boxed)' },
+  { key: 'shoes', arch: 'shoes', color: '#f97316', es: 'Tenis', en: 'Sneakers' },
   { key: 'backpack', arch: 'bulky_soft', color: '#10b981', es: 'Mochila', en: 'Backpack' },
   { key: 'bag', arch: 'bulky_soft', color: '#34d399', es: 'Bolsa o bolso', en: 'Handbag' },
   { key: 'perfume', arch: 'rigid_small', color: '#f472b6', es: 'Perfume o maquillaje', en: 'Perfume or makeup' },
@@ -33,6 +33,9 @@ export const SHOWN_BOXES = BOX_TIERS.filter((b) => DIMS[b.key]).map((b) => ({ ..
 export type ShownBox = typeof SHOWN_BOXES[number]
 
 const TEE = ARCHETYPE_VOL.flat_soft
+// boxMath's `shoes` is a pair IN its box. Without it a pair takes about half (Alex: tenis usually ship without their box). The
+// estimator asks which (Alex 2026-12-30): 8 playeras + 2 pares are a Small without the shoe boxes and a Medium with them.
+export const LOOSE_SHOES = { vol: 0.7, kg: 0.9 }
 
 // One thing the customer has: from the AI reading their words, the plain parser, or a tile. Volume always comes from boxMath by
 // archetype; kg per unit too (itemKg, so a bowling ball weighs what it weighs).
@@ -46,8 +49,9 @@ export function lineFor(name: string, quantity: number, arch?: string | null): E
   return { name: String(name).slice(0, 60), quantity: Math.min(500, Math.max(1, Math.round(Number(quantity) || 1))), arch: a, kg: itemKg(name, a), unboxable: isUnboxable(name, a) }
 }
 
-/** How full each box is for these lines, and which one to use. `view` = a size the customer chose to look at instead. */
-export function estimateLines(lines: EstimateLine[], view?: string | null) {
+/** How full each box is for these lines, and which one to use. `view` = a size the customer chose to look at instead.
+ *  `shoeBoxes` = the shoes travel in their boxes. */
+export function estimateLines(lines: EstimateLine[], view?: string | null, shoeBoxes = false) {
   let units = 0, kg = 0
   const layers: { key: string, color: string, units: number }[] = []
   const freight: EstimateLine[] = []
@@ -55,9 +59,10 @@ export function estimateLines(lines: EstimateLine[], view?: string | null) {
     const n = Math.max(0, Math.floor(Number(l.quantity) || 0))
     if (!n) return
     if (l.unboxable) { freight.push(l); return } // no box takes it: said by name, never drawn inside
-    const u = (l.arch ? ARCHETYPE_VOL[l.arch] : DEFAULT_VOL) * n
+    const loose = l.arch === 'shoes' && !shoeBoxes
+    const u = (loose ? LOOSE_SHOES.vol : l.arch ? ARCHETYPE_VOL[l.arch] : DEFAULT_VOL) * n
     units += u
-    kg += (Number(l.kg) || 0) * n
+    kg += (loose ? LOOSE_SHOES.kg : Number(l.kg) || 0) * n
     layers.push({ key: String(i), color: LINE_COLORS[i % LINE_COLORS.length], units: u })
   })
   const xl = SHOWN_BOXES[SHOWN_BOXES.length - 1]
@@ -79,8 +84,17 @@ export function estimateLines(lines: EstimateLine[], view?: string | null) {
 }
 
 /** The tile counts ({ tee: 6, … }) as lines. */
-export function estimate(counts: Record<string, number>, view?: string | null) {
-  return estimateLines(ESTIMATE_ITEMS.filter((it) => counts[it.key] > 0).map((it) => ({ ...lineFor(it.es, counts[it.key], it.arch), arch: it.arch, kg: ARCHETYPE_KG[it.arch] })), view)
+export function estimate(counts: Record<string, number>, view?: string | null, shoeBoxes = false) {
+  return estimateLines(ESTIMATE_ITEMS.filter((it) => counts[it.key] > 0).map((it) => ({ ...lineFor(it.es, counts[it.key], it.arch), arch: it.arch, kg: ARCHETYPE_KG[it.arch] })), view, shoeBoxes)
+}
+
+/** What the customer already said about the shoe boxes: "con su caja" → true, "sin cajas" → false, nothing → null (we ask). */
+export function saidShoeBoxes(text: string): boolean | null {
+  const s = String(text || '')
+  const box = '(?:(?:la|las|su|sus|the|their|its) )?(?:shoe ?)?(?:cajas?|box(?:es)?)\\b'
+  if (new RegExp(`\\b(?:sin|without) ${box}`, 'i').test(s)) return false
+  if (new RegExp(`\\b(?:con|en|with|in) ${box}`, 'i').test(s)) return true
+  return null
 }
 
 // ── the plain parser: what answers when the AI cannot (no key, the per-visitor limit, a model error) ──
