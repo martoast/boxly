@@ -37,3 +37,4 @@
 ### Review
 - BoxPhotoCamera has a retake mode (`replaces`), opened by BoxPhotoViewer. The API decides (photo.retake: replaced, or why not) and one restore undoes both.
 - Tests: npm run test:box-photos.
+- Simpler (Alex: "way too many options"): packing screens have one thing to do each. Retake is one tap with undo; the box's other tools (share, change box, hide, main, gallery, no avisar, fotos anteriores) are only on the order page, behind the "⋯" of a photo (BoxPhotoViewer `office`).

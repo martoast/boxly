@@ -13,8 +13,8 @@
       <div v-if="asking === p.id" class="mt-2 text-sm"><p class="text-gray-800">{{ t.sureDelete }}</p><div class="mt-2 grid grid-cols-2 gap-2 font-semibold"><button type="button" class="h-11 rounded-xl bg-red-600 text-white" @click="queue.remove(p.id)">{{ t.del }}</button><button type="button" class="h-11 rounded-xl border border-gray-200 text-gray-800" @click="asking = ''">{{ t.keepShot }}</button></div></div>
       <div v-else class="mt-2 grid grid-cols-3 gap-2 text-sm font-semibold">
         <button type="button" class="h-11 rounded-xl bg-primary-500 text-white" @click="emit('choose', p)">{{ t.chooseBox }}</button>
-        <button type="button" class="h-11 rounded-xl border border-gray-200 text-gray-800" @click="queue.retry(p.id)">{{ t.retry }}</button>
-        <button type="button" class="h-11 rounded-xl border border-gray-200 text-red-700" @click="asking = p.id">{{ t.del }}</button>
+        <button type="button" class="h-11 text-gray-600" @click="queue.retry(p.id)">{{ t.retry }}</button>
+        <button type="button" class="h-11 text-gray-600" @click="asking = p.id">{{ t.del }}</button>
       </div>
     </div>
     <div v-for="h in refusedHolds" :key="h.id" role="alert" class="rounded-xl border border-red-200 bg-white p-3">
@@ -26,15 +26,13 @@
     </div>
     <!-- only what the phone did store: the others are in the red one -->
     <div v-if="summary.stuck && (stored || goingHolds)" role="status" class="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 py-2 pl-4 pr-2">
-      <p class="min-w-0 flex-1 text-[13px] text-gray-700"><b class="flex items-center gap-1.5 text-[15px] text-amber-900"><SignalSlashIcon class="h-5 w-5" aria-hidden="true" />{{ stored ? t.waiting(stored) : t.holdWaiting }}</b>{{ t.waitingHint }}</p>
-      <button type="button" class="h-11 shrink-0 px-2 text-sm font-semibold text-primary-600" @click="queue.kick()">{{ t.retry }}</button>
+      <p class="flex items-center gap-2 text-base font-semibold text-amber-900"><SignalSlashIcon class="h-5 w-5" aria-hidden="true" />{{ t.stillHere }}</p>
     </div>
-    <p v-else-if="!summary.stuck && (summary.waiting || goingHolds)" role="status" class="flex h-11 items-center gap-2 rounded-xl bg-gray-100 px-4 text-[15px] font-medium text-gray-800"><ArrowUpTrayIcon class="h-5 w-5 text-gray-500" aria-hidden="true" />{{ summary.waiting ? t.goingUp(summary.waiting) : t.goingHold }}</p>
   </div>
 </template>
 
 <script setup>
-import { ArrowUpTrayIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
+import { SignalSlashIcon } from '@heroicons/vue/24/outline'
 import { reasonText } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 

@@ -33,7 +33,7 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
   assert.equal(B.progress([{ ...orders[0], needs_check: 2 }]).check, 2)
   assert.equal(B.progress([o(1, [1])], [w(1, 1)]).onlyHere, 1, 'a box with one saved and one still here is not all saved')
   assert.deepEqual(B.progress(orders, [w(2, 1, { removed: true })]).done, 3)
-  assert.equal(B.progressText({ total: 6, done: 3 }, 'es'), '3 de 6 cajas con fotos'); assert.equal(B.progressText({ total: 1, done: 0 }, 'es'), '0 de 1 caja con fotos')
+  assert.deepEqual([3, 1, 0].map((missing) => B.progressText({ missing }, 'es')), ['Faltan 3 cajas', 'Falta 1 caja', 'Todo listo']); assert.equal(B.progressText({ missing: 1 }, 'en'), '1 box to go')
   console.log('ok - "3 de 6 cajas con fotos"')
 }
 { // rows: one box asks nothing; no boxes yet = one row without a number; leftovers and lost numbers are shown
@@ -136,14 +136,23 @@ const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_ph
   assert.deepEqual(B.sentTo({ id: 1, order_id: 9, box_number: null }, { order_id: 1, box_number: 2 }), { order_id: 9, box_number: null }); assert.deepEqual(B.sentTo({ id: 1 }, { order_id: 1, box_number: 2 }), { order_id: 1, box_number: 2 }); assert.equal(B.sentTo({ id: 1, deleted: true }, {}), null)
   console.log('ok - one order')
 }
-{ // taken again: the new one beside the old one while it waits, in its place once saved, and the old one under "Fotos anteriores"
+{ // taken again: the new one in the place of the old one, on screen at once and in the answer once saved, and the old one under "Fotos anteriores"
   const res = { boxes: [{ number: 1, photos: [{ id: 1, client_id: 'a' }, { id: 2, client_id: 'b' }] }, { number: 2, photos: [] }], unassigned: [{ id: 3 }] }
   const wait = (id, replaces, box_number = 1, state = 'waiting') => ({ id, order_id: 7, box_number, state, thumb: null, at, replaces })
-  const ids = (g) => g.photos.map((p) => p.id + (p.changing ? '*' : ''))
+  const ids = (g) => g.photos.map((p) => p.id)
   const g = B.photoGroups(res, [wait('n', 1), wait('m', 'n'), wait('k', 'b', 1, 'refused'), wait('l', 3, null), wait('z', null)], 7)
-  assert.deepEqual(g.map(ids), [['1*', 'n*', 'm', '2', 'k', 'z'], [], ['3*', 'l']]); assert.equal(res.boxes[0].photos[0].changing, undefined)
+  assert.deepEqual(g.map(ids), [['m', 2, 'k', 'z'], [], ['l']], 'a refused one changes nothing: both show'); assert.equal(res.boxes[0].photos[0].id, 1)
   const done = (of, box_number, more) => B.withSent(res, { id: 9, url: 'u', order_id: 7, box_number, retake: { of, done: true }, ...more }, 7), all = (r) => [...r.boxes.map((b) => b.photos.map((p) => p.id)), r.unassigned.map((p) => p.id)]
   assert.deepEqual(all(done(1, 1)), [[9, 2], [], [3]]); assert.deepEqual(all(done(3, null)), [[1, 2], [], [9]]); assert.deepEqual(all(done(1, 2)), [[2], [9], [3]], 'the old one had been moved'); assert.deepEqual(all(done(1, 1, { retake: { of: 1, done: false, kept: 'proof' } })), [[1, 2, 9], [], [3]])
   assert.deepEqual(B.replacedPhotos({ ...res, replaced: [{ id: 5, box_number: 2 }, { id: 6, box_number: 8 }] }).map((p) => [p.id, p.box_number]), [[5, 2], [6, null]]); assert.deepEqual(B.replacedPhotos({}), [])
   console.log('ok - a photo taken again')
+}
+{ // few words: when, which box, and the order's number only when it is needed
+  const now = new Date('2026-12-29T22:30:00Z')
+  assert.match(B.whenText({ taken_at: '2026-12-29T22:29:00Z' }, 'es', now), /^Hoy, 2:29 p\.\sm\.$|^Hoy, 2:29 p\.m\.$/); assert.match(B.whenText({ taken_at: '2026-12-28T22:29:00Z' }, 'es', now), /^28 dic, 2:29/); assert.match(B.whenText({ taken_at: '2026-12-29T22:29:00Z' }, 'en', now), /^Today, 2:29\sPM$/)
+  assert.match(B.whenText({ taken_at: null, created_at: '2026-12-29T22:29:00Z' }, 'es', now), /^Recibida hoy, 2:29/, 'never as if it were taken then'); assert.equal(B.whenText({ taken_at: null, created_at: null }, 'es', now), '')
+  const boxes = (...l) => ({ boxes: l.map((label, i) => ({ number: i + 1, label })) })
+  assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Extra Large 80x50x50'), 2), 'Extra Large'); assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Large 60x40x38'), 1), 'Large 66x40x38', 'two called the same: with measures'); assert.equal(B.sizeOf(boxes('Large 66x40x38', 'Large 66x40x38'), 1), 'Large'); assert.equal(B.sizeOf(boxes(null), 1), '')
+  assert.deepEqual(B.withTwins([{ order_id: 1, customer: 'Ana' }, { order_id: 2, customer: 'Eva' }, { order_id: 3, customer: 'Ana' }]).map((o) => !!o.twin), [true, false, true])
+  console.log('ok - few words')
 }

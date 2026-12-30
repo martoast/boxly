@@ -10,7 +10,7 @@ export type Lang = 'es' | 'en'
 export type Hold = { id: number | string, box_number: number | null, reason: string, note: string | null, photo_ids: (number | string)[], by: string | null, created_at: string | null, resolved_at: string | null, resolved_by: string | null, resolution: string | null, resolution_note: string | null, waiting?: boolean }
 export type DayBox = { number: number, label: string | null, ref?: string | null, box_id?: number | null, photos: number, visible: number, thumb: string | null, told_at: string | null }
 export type DayOrder = { order_id: number, order_number: string, customer: string, boxes: DayBox[], unassigned: number, unassigned_thumb?: string | null, needs_check: number, holds: Hold[], last_photo_at: string | null, notify_at: string | null, blocked: boolean, customer_visible: boolean, cancelled: boolean, gone: boolean, partial?: boolean, total?: number, date?: string | null }
-export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string, client_id?: string, changing?: boolean, replaced?: { photo: number, by: string | null, at: string } | null, retake?: { of: number | null, done: boolean, kept: string | null } | null }
+export type Photo = { id: number | string, url: string | null, thumb_url: string | null, taken_at: string | null, created_at: string | null, by: string | null, note: string | null, original_url?: string | null, hidden?: boolean, on_hold?: boolean, visible?: boolean, main?: boolean, needs_check?: boolean, was_box?: string | null, local?: boolean, state?: string, client_id?: string, replaced?: { photo: number, by: string | null, at: string } | null, retake?: { of: number | null, done: boolean, kept: string | null } | null }
 export type Waiting = { id: string, replaces?: number | string | null, order_id: number, box_number: number | null, state: string, thumb: string | null, removed?: boolean, at: number }
 export type WaitingHold = { id: string, order_id: number, box_number: number | null, reason: string, note: string | null, at: number, user_name?: string | null, photos: { id: string | null, photo_id: number | null }[] }
 export type BoxRow = { key: string, number: number | null, label: string | null, photos: number, waiting: number, refused: number, done: boolean, thumb: string | null, hold: Hold | null }
@@ -38,6 +38,14 @@ export function photoTime(p: Pick<Photo, 'taken_at' | 'created_at'>, lang: Lang)
   const at = p.taken_at || p.created_at
   if (!at || Number.isNaN(Date.parse(at))) return ''
   return new Intl.DateTimeFormat(loc(lang), { timeZone: BOX_TZ, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at)).replace(/ de /g, ' ')
+}
+
+/** The same in few words, for the photo on screen: "Hoy, 2:29 p.m.". Not known when it was taken: "Recibida hoy, …", never as if it were. */
+export function whenText(p: Pick<Photo, 'taken_at' | 'created_at'>, lang: Lang, now = new Date()): string {
+  const at = p.taken_at || p.created_at
+  if (!at || Number.isNaN(Date.parse(at))) return ''
+  const text = `${todayIn(BOX_TZ, new Date(at)) === todayIn(BOX_TZ, now) ? (lang === 'es' ? 'Hoy, ' : 'Today, ') : ''}${clock(at, lang, now)}`
+  return p.taken_at ? text : `${lang === 'es' ? 'Recibida' : 'Received'} ${text[0].toLowerCase()}${text.slice(1)}`
 }
 
 // ---- what the API answers --------------------------------------------------------------------
@@ -201,8 +209,16 @@ export function boxTitle(number: number | null, total: number, lang: Lang): stri
   if (total === 1 && number === 1) return lang === 'es' ? 'Caja' : 'Box'
   return number > total ? (lang === 'es' ? `Caja ${number}` : `Box ${number}`) : lang === 'es' ? `Caja ${number} de ${total}` : `Box ${number} of ${total}`
 }
+/** Which of the boxes it is, by its size: "Large"; with its measures when two are called the same. */
+export function sizeOf(o: Pick<DayOrder, 'boxes'>, number: number | null): string {
+  const name = (label: string | null) => String(label || '').replace(/ [\d.]+x[\d.]+x[\d.]+$/, '')
+  const label = o.boxes.find((b) => b.number === number)?.label || ''
+  return o.boxes.some((b) => b.label !== label && name(b.label) === name(label)) ? label : name(label)
+}
+/** Customers with more than one order on the list: only then its number is needed to tell them apart. */
+export const withTwins = <T extends DayOrder>(orders: T[], all: DayOrder[] = orders): (T & { twin?: boolean })[] => orders.map((o) => (all.some((x) => x.order_id !== o.order_id && x.customer === o.customer) ? { ...o, twin: true } : o))
 export const photosText = (n: number, lang: Lang) => (lang === 'es' ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : `${n} ${n === 1 ? 'photo' : 'photos'}`)
-export const progressText = (p: { total: number, done: number }, lang: Lang) => (lang === 'es' ? `${p.done} de ${p.total} ${p.total === 1 ? 'caja' : 'cajas'} con fotos` : `${p.done} of ${p.total} ${p.total === 1 ? 'box' : 'boxes'} with photos`)
+export const progressText = (p: { missing: number }, lang: Lang) => (!p.missing ? (lang === 'es' ? 'Todo listo' : 'All done') : lang === 'es' ? `${p.missing === 1 ? 'Falta' : 'Faltan'} ${p.missing} ${p.missing === 1 ? 'caja' : 'cajas'}` : `${p.missing} ${p.missing === 1 ? 'box' : 'boxes'} to go`)
 /** Why nobody packs this order any more; null: it is alive. */
 export const goneText = (o: DayOrder, lang: Lang) => (o.gone ? (lang === 'es' ? 'Orden borrada' : 'Order deleted') : o.cancelled ? (lang === 'es' ? 'Orden cancelada' : 'Order cancelled') : '')
 /** The small mark on the shipping screens; null: nothing missing. */
@@ -249,10 +265,10 @@ export function photoGroups(res: any, waiting: Waiting[] = [], orderId = 0): Gro
   const boxes: Group[] = list(res?.boxes).map((b: any) => ({ number: Number(b.number), label: b.label || null, photos: list(b.photos) })).sort((a, b) => a.number! - b.number!)
   const mine = waiting.filter((w) => w.order_id === orderId && !w.removed)
   const asPhoto = (w: Waiting): Photo => ({ id: w.id, url: w.thumb, thumb_url: w.thumb, taken_at: (w as any).taken_at || new Date(w.at).toISOString(), created_at: null, by: (w as any).user_name || null, note: null, local: true, state: w.state })
-  // one taken again goes next to the old one, which stays (`changing`) until the API has the new one
+  // one taken again shows in the place of the old one, which the API keeps until it has the new one
   const withMine = (photos: Photo[], here: Waiting[]) => here.reduce((all, w) => {
     const i = w.replaces ? all.findIndex((p) => p.id === w.replaces || p.client_id === w.replaces) : -1
-    return i < 0 ? [...all, asPhoto(w)] : [...all.slice(0, i), { ...all[i], changing: w.state !== 'refused' }, asPhoto(w), ...all.slice(i + 1)]
+    return i < 0 ? [...all, asPhoto(w)] : [...all.slice(0, i), ...(w.state === 'refused' ? [all[i]] : []), asPhoto(w), ...all.slice(i + 1)]
   }, photos)
   const groups = boxes.map((g) => ({ ...g, photos: withMine(g.photos, mine.filter((w) => w.box_number === g.number)) }))
   // to be checked first: those nobody has put in the right box yet
