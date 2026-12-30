@@ -13,7 +13,7 @@ export default defineNuxtRouteMiddleware(async () => {
     case 'employee':
       // Sub-route by team: warehouse → packages, shopping → purchase requests
       if (team === 'shopping') return navigateTo('/app/shopping/dashboard')
-      return navigateTo('/app/employee/label-scans')
+      return navigateTo(useWarehouseHome())
     case 'customer':
       return navigateTo('/app/')
     default:

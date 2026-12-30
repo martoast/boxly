@@ -46,6 +46,9 @@ const needsMore = (raw: string[]) => { const c = trackingsFrom(raw); return !c.l
 // barcode was found. The tracking barcode decides; else the first one decoded.
 const quarterTurns = (deg: number) => ((Math.round(deg / 90) % 4) + 4) % 4
 
+// a hard label takes a second or two of the main thread: taps and the screen get a turn in between
+const breath = () => new Promise<void>((r) => setTimeout(r))
+
 async function decode(bmp: ImageBitmap): Promise<{ raw: string[]; turn: number | null }> {
   prepare()
   const opts = { tryHarder: true, textMode: 'Plain', maxNumberOfSymbols: 20 } as const
@@ -61,10 +64,12 @@ async function decode(bmp: ImageBitmap): Promise<{ raw: string[]; turn: number |
   // a hard photo (faded thermal print, small label): CLAHE, then 1.5× + unsharp, on the 1600 px image (utils/labelBarcodePasses —
   // on the 185 gold labels 137 → 143 trackings right, 3 → 2 wrong, starting from the phone's real decodes)
   if (needsMore(raw)) {
+    await breath()
     for (const p of hardPasses(pixels(bmp, Math.min(1, 1600 / Math.max(bmp.width, bmp.height))))) {
       const found = await readBarcodes(new ImageData(p.data, p.width, p.height), opts)
       raw = [...new Set([...raw, ...found.map((r) => r.text)])]
       if (!needsMore(raw)) break
+      await breath()
     }
   }
   return { raw, turn }
@@ -77,12 +82,18 @@ export async function decodeFrame(data: ImageData): Promise<string[]> {
   return found.map((r) => r.text)
 }
 
+/** The barcodes in view right now, one fast pass at the video's own size: is it another label? */
+export async function peekFrame(video: HTMLVideoElement): Promise<string[]> {
+  const bmp = await createImageBitmap(video)
+  try { return await decodeFrame(pixels(bmp, 1)) } finally { bmp.close() }
+}
+
 /** Live camera capture: the full-resolution frame → its barcodes (one more careful pass) + the 1600 px JPEG. */
 export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes: string[]; image: Blob; turn: number | null }> {
   const bmp = await createImageBitmap(video)
   try {
     const { raw: barcodes, turn } = await decode(bmp).catch(() => ({ raw: [] as string[], turn: null }))
-    return { barcodes, image: await jpeg(bmp), turn }
+    return { barcodes, image: await jpeg(bmp, 1600, 0.7, true), turn }
   } finally {
     bmp.close()
   }
@@ -90,12 +101,21 @@ export async function captureFrame(video: HTMLVideoElement): Promise<{ barcodes:
 
 // 1600 px stays (the name read needs it), but quality 0.70, not 0.85: a third of the bytes (376 → 123 KB on real labels) with the
 // same name reads (25/40 both, 2026-12-08). The warehouse uplink is the slow part: ~10 s → ~3 s per read on a weak signal.
-function jpeg(bmp: ImageBitmap, longSide = 1600, quality = 0.7): Promise<Blob> {
+// `now` (the live camera, somebody is waiting): Chrome leaves canvas.toBlob for when the page is idle, and with a camera on it seldom is: up to
+// 0.85 s for 20 ms of work (2026-12-29). toDataURL does it at once, the same bytes.
+function jpeg(bmp: ImageBitmap, longSide = 1600, quality = 0.7, now = false): Promise<Blob> {
   const s = Math.min(1, longSide / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * s)
   canvas.height = Math.round(bmp.height * s)
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+  if (now) {
+    const url = canvas.toDataURL('image/jpeg', quality), head = 'data:image/jpeg;base64,'
+    if (url.startsWith(head)) {
+      canvas.width = canvas.height = 0
+      return Promise.resolve(new Blob([Uint8Array.from(atob(url.slice(head.length)), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }))
+    }
+  }
   return new Promise((resolve, reject) => canvas.toBlob((b) => {
     canvas.width = canvas.height = 0
     if (b) resolve(b); else reject(new Error('jpeg_failed'))

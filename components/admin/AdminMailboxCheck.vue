@@ -9,6 +9,8 @@
         <button v-if="searchTucked" type="button" class="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-gray-200 bg-white text-gray-700 sm:hidden" :aria-label="t.search" @click="openSearch"><MagnifyingGlassIcon class="h-5 w-5" /></button>
       </div>
 
+      <MailboxVisitLive v-if="showVisits && view === 'now' && !route.query.c" :lang="lang" @open="(v) => (openVisits = v)" @finished="load(true)" />
+
       <div class="mb-4 gap-4 sm:flex sm:items-center sm:justify-between">
         <nav class="flex rounded-xl bg-gray-200/70 p-1" :aria-label="t.title">
           <NuxtLink
@@ -91,6 +93,8 @@
               <p class="py-1 font-medium text-gray-900">{{ t.gapOf(gapToExplain(chapter)) }}</p>
               <button type="button" class="h-11 shrink-0 px-2 font-semibold text-primary-600" @click="openGap">{{ t.explain }}</button>
             </div>
+            <!-- the visit itself: what he was given, what the PO box answered, how it ended -->
+            <div v-for="v in pastVisits" :key="`visit${v.id}`" class="border-t border-gray-100 px-4 py-4 sm:px-5"><MailboxVisitSteps class="max-w-xl" :visit="v" :lang="lang" /></div>
             <ul v-if="chapter.pickups.length" class="divide-y divide-gray-100 border-t border-gray-100">
               <li v-for="p in chapter.pickups.filter((x) => x.gap_settled)" :key="`gap${p.id}`" class="flex min-h-[48px] items-center justify-between gap-3 py-0.5 pl-4 pr-2 text-sm">
                 <span class="flex min-w-0 items-start gap-1.5 py-1.5"><CheckCircleIcon class="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" /><span class="min-w-0 break-words text-gray-700"><b class="font-semibold text-gray-900">{{ t.explained(p.gap_settled) }}</b> {{ p.gap_note }}</span></span>
@@ -246,6 +250,9 @@ import { CheckCircleIcon, CheckIcon, ClockIcon, ExclamationTriangleIcon, Questio
 import { NuxtLink } from '#components'
 import MailboxRows from '~/components/admin/MailboxRows.vue'
 import MailboxStatus from '~/components/admin/MailboxStatus.vue'
+import MailboxVisitLive from '~/components/admin/MailboxVisitLive.vue'
+import MailboxVisitSteps from '~/components/admin/MailboxVisitSteps.vue'
+import { waitingMeanwhile } from '~/utils/pickupVisit'
 import MailboxRowSheet from '~/components/admin/MailboxRowSheet.vue'
 import MailboxPickupSheet from '~/components/admin/MailboxPickupSheet.vue'
 import MailboxGapSheet from '~/components/admin/MailboxGapSheet.vue'
@@ -316,6 +323,12 @@ const keyFor = (idx) => String(route.query.c || idx.chapters[0]?.key || (idx.ope
 const chapterKey = computed(() => keyFor(index.value))
 const detail = computed(() => details.value.get(chapterKey.value) || null)
 const chapter = computed(() => detail.value?.chapter || null)
+// the guided pickup (setting pickupFlow): the open visit on top, and in each past pickup how it went
+const showVisits = !isEmployee.value && usePickupOn()
+const pastVisits = computed(() => (showVisits ? (chapter.value?.visits || []).filter((v) => v.finished_at).map((v) => {
+  const p = chapter.value.pickups.find((x) => x.id === v.pickup_id)
+  return { ...v, paid: p ? { at: p.picked_up_at, count: chargedOf(p), amount_cents: p.charged_amount_cents } : null }
+}) : []))
 
 const views = computed(() => [
   { key: 'now', label: t.value.now, query: {} },
@@ -436,7 +449,11 @@ const numbers = computed(() => {
     { key: 'scanned', label: t.value.scanned, value: n.scanned, note: '' },
   ]
 })
-const pickUp = computed(() => toPickUp(index.value, lang.value))
+const openVisits = ref([]) // somebody is at the PO box: what he is picking up is not waiting any more
+const pickUp = computed(() => {
+  const i = index.value, n = i.open ? waitingMeanwhile(i.open.counts.announced, i.last_notice_at, openVisits.value) : 0
+  return n == null ? null : toPickUp(n === i.open?.counts.announced ? i : { ...i, open: { ...i.open, counts: { ...i.open.counts, announced: n } } }, lang.value)
+})
 const pickUpList = computed(() => index.value.open?.counts.announced > 0 && chapter.value?.key !== 'open') // there is a list to open
 const quietPoBox = computed(() => noticesStale(index.value.last_notice_at))
 

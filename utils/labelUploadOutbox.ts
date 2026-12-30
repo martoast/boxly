@@ -43,6 +43,19 @@ export async function withRetry<T>(send: () => Promise<T>, { delays = RETRY_DELA
   }
 }
 
+/** Waits that can be cut short: the signal is back, so what was going to be tried in a minute is tried now (withRetry's `sleep`). */
+export function createNap() {
+  const asleep = new Set<() => void>()
+  return {
+    sleep: (ms: number) => new Promise<void>((resolve) => {
+      const up = () => { clearTimeout(timer); asleep.delete(up); resolve() }
+      const timer = setTimeout(up, ms)
+      asleep.add(up)
+    }),
+    wake: () => { for (const up of [...asleep]) up() },
+  }
+}
+
 // ---- the outbox: IndexedDB, one store, key → { image (Blob), batch, packages, location, ns, at } ----
 export type OutboxEntry = { key: string, image: Blob, batch: string, packages: any[], location: string | null, ns: string, at: number }
 const DB = 'boxly-label-outbox', STORE = 'uploads'
