@@ -1,17 +1,22 @@
 <template>
   <section :class="isEmployee ? '' : 'min-h-screen bg-gray-50'">
     <div :class="isEmployee ? '' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6'">
-      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4 mb-6">
+      <!-- who oversees both warehouses: which one, and the camera opens. The one of last time is the blue one -->
+      <div v-if="boss && !whole" class="mb-6 pt-4 text-center">
+        <h1 class="text-[33px] font-extrabold leading-tight tracking-tight text-gray-900">{{ words.which }}</h1>
+        <button v-for="l in ['tijuana', 'san_diego']" :key="l" type="button" class="mt-4 h-[68px] w-full rounded-[20px] text-[21px] font-bold first-of-type:mt-8" :class="scanLocation === l ? 'bg-primary-500 text-white' : 'bg-slate-100 text-gray-900'" @click="scanAt(l)">{{ words[l] }}</button>
+      </div>
+      <div v-else class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4 mb-6">
         <div class="sm:shrink-0">
           <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 flex items-center gap-2 flex-wrap">
             {{ t.title }}
-            <span v-if="isEmployee" class="text-sm font-semibold px-2.5 py-1 rounded-full bg-primary-50 text-primary-700 border border-primary-100">{{ t.loc[myWarehouse] }}</span>
+            <span v-if="isEmployee && !boss" class="text-sm font-semibold px-2.5 py-1 rounded-full bg-primary-50 text-primary-700 border border-primary-100">{{ t.loc[myWarehouse] }}</span>
           </h1>
           <p class="text-sm text-gray-500 mt-1">{{ t.subtitle }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
           <!-- Admin: which warehouse these scans are in. Tijuana unless switched — an employee is always their own. -->
-          <div v-if="!isEmployee" class="w-full sm:w-auto inline-flex rounded-xl bg-gray-100 p-1" role="radiogroup" :aria-label="t.scanAt">
+          <div v-if="!isEmployee || boss" class="w-full sm:w-auto inline-flex rounded-xl bg-gray-100 p-1" role="radiogroup" :aria-label="t.scanAt || words.which">
             <button
               v-for="l in ['tijuana', 'san_diego']"
               :key="l"
@@ -50,8 +55,8 @@
             <span>{{ t.scan }}</span>
           </button>
         </div>
-        <input ref="picker" type="file" accept="image/*" multiple class="hidden" @change="onPick">
       </div>
+      <input ref="picker" type="file" accept="image/*" multiple class="hidden" @change="onPick">
 
       <!-- Upload progress: rows land in the table below as each photo finishes -->
       <div v-if="queue.length" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-5">
@@ -85,6 +90,8 @@
         </div>
       </div>
 
+      <button v-if="boss && !whole" type="button" class="mx-auto block h-12 px-4 text-base font-semibold text-gray-500" @click="whole = true">{{ words.all }}</button>
+      <template v-else>
       <!-- San Diego: did the last PO box pickup add up? -->
       <MailboxCheckCard v-if="showMailbox" ref="mailboxCard" :ns="apiNs" :lang="isEmployee ? 'en' : 'es'" />
 
@@ -268,6 +275,7 @@
           <button type="button" class="text-primary-600 font-medium hover:text-primary-700 text-sm" @click="fetchScans(page + 1)">{{ t.loadMore }}</button>
         </div>
       </div>
+      </template>
     </div>
     <!-- bulk actions: shown while any row is ticked -->
     <div v-if="selected.size" class="fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pointer-events-none">
@@ -277,7 +285,7 @@
         <button type="button" :disabled="deleting" class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-sm font-semibold" @click="removeSelected">{{ deleting ? t.deleting : t.deleteSelected }}</button>
       </div>
     </div>
-    <LabelCameraScanner v-if="scannerOpen" :items="queue" :english="isEmployee" :place="isEmployee ? '' : t.loc[scanLocation]" :paused="!!asking" @capture="onCapture" @ask="(row) => (asking = row)" @close="scannerOpen = false" />
+    <LabelCameraScanner v-if="scannerOpen" :items="queue" :english="isEmployee" :place="isEmployee && !boss ? '' : t.loc[scanLocation]" :paused="!!asking" @capture="onCapture" @ask="(row) => (asking = row)" @close="scannerOpen = false" />
     <LabelOwnerCard v-if="asking" :key="asking.id" :scan="asking" :ns="apiNs" :english="isEmployee" @resolved="onOwnerResolved" @retake="onOwnerRetake" @close="asking = null" />
   </section>
 </template>
@@ -290,6 +298,7 @@ import { outboxPut, outboxDelete, outboxList, RETRY_DELAYS_MS } from '~/utils/la
 import LabelCameraScanner from '~/components/admin/LabelCameraScanner.vue'
 import MailboxCheckCard from '~/components/admin/MailboxCheckCard.vue'
 import LabelOwnerCard from '~/components/admin/LabelOwnerCard.vue'
+import { homeText, keepPlace, lastPlace } from '~/utils/warehouseHome'
 import { warehouseDay, periodOf, shiftPeriod, formatDay } from '~/utils/warehouseTime'
 
 const { $customFetch } = useNuxtApp()
@@ -389,13 +398,20 @@ const t = computed(() => (isEmployee.value
 // An employee is scoped to their own warehouse by the API; the admin sees both or picks one.
 const myWarehouse = computed(() => useState('user').value?.warehouse_location || 'san_diego')
 const locationFilter = ref('')
-const locationQuery = () => (!isEmployee.value && locationFilter.value ? { location: locationFilter.value } : {})
+const locationQuery = () => (boss ? { location: scanLocation.value } : !isEmployee.value && locationFilter.value ? { location: locationFilter.value } : {})
+// Who oversees both warehouses says where he is before every scanning session; it is remembered on his phone.
+const boss = isEmployee.value && useSeesAll()
+const whole = ref(false) // the list, the counts and the periods: only when he asks for them
+const words = homeText('en')
 // Where the admin's NEW scans are saved. Tijuana by default (Alex, 2026-10-31: admins almost never scan in San
 // Diego, and the old silent San Diego default mislabelled a whole Tijuana session). Not remembered between
 // visits on purpose: a San Diego day must not leak into the next Tijuana one.
 const scanLocation = ref('tijuana')
+const scanAt = (l) => { scanLocation.value = l; openScanner() }
+if (boss) onMounted(() => { scanLocation.value = lastPlace() }) // the server does not know it
+if (boss) watch(scanLocation, (l) => { keepPlace(l); fetchScans(1); fetchStats(); fetchQuick() })
 // The PO box check is San Diego's: its own people, or an admin looking at San Diego
-const showMailbox = computed(() => (isEmployee.value ? myWarehouse.value === 'san_diego' : [locationFilter.value, scanLocation.value].includes('san_diego')))
+const showMailbox = computed(() => !boss && (isEmployee.value ? myWarehouse.value === 'san_diego' : [locationFilter.value, scanLocation.value].includes('san_diego')))
 const mailboxCard = ref(null)
 const otherLoc = (s) => (s.location === 'tijuana' ? 'san_diego' : 'tijuana')
 
@@ -671,7 +687,7 @@ const PARALLEL = 6
 let nextId = 0
 let batch = ''
 // Each photo keeps the warehouse picked when it was taken, so switching mid-upload never relabels it.
-const queueLocation = () => (isEmployee.value ? null : scanLocation.value)
+const queueLocation = () => (isEmployee.value && !boss ? null : scanLocation.value)
 
 const busy = computed(() => queue.value.some((i) => i.status === 'waiting' || i.status === 'working' || i.status === 'uploading'))
 const doneCount = computed(() => queue.value.filter((i) => ['done', 'retake', 'duplicate'].includes(i.status)).length)

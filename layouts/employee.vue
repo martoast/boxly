@@ -1,5 +1,10 @@
 <template>
   <div class="min-h-screen bg-gradient-to-br from-gray-50 via-white to-primary-50/20">
+    <!-- who oversees both warehouses: everything is one step from his home -->
+    <header v-if="seesAll" class="sticky top-0 z-10 border-b border-gray-100 bg-white">
+      <div :class="width" class="mx-auto px-4"><NuxtLink :to="home" class="-ml-2 inline-flex h-14 items-center gap-0.5 pr-4 text-[15px] font-semibold text-gray-500"><ChevronLeftIcon class="h-[26px] w-[26px]" aria-hidden="true" />Home</NuxtLink></div>
+    </header>
+    <template v-else>
     <!-- Header -->
     <header class="bg-white/90 backdrop-blur-sm border-b border-gray-100 shadow-sm sticky top-0 z-10">
       <div :class="width" class="mx-auto px-4 h-14 flex items-center justify-between">
@@ -36,6 +41,7 @@
         </NuxtLink>
       </div>
     </nav>
+    </template>
 
     <main :class="width" class="mx-auto px-4 py-6">
       <slot />
@@ -46,10 +52,14 @@
 </template>
 
 <script setup>
+import { ChevronLeftIcon } from '@heroicons/vue/24/solid'
+
 const { $customFetch } = useNuxtApp()
 const userState = useState('user')
 const route = useRoute()
 const operatorTabs = useOperatorTabs()
+const seesAll = useSeesAll()
+const home = useWarehouseHome()
 const width = computed(() => (route.meta.wide ? 'max-w-5xl' : 'max-w-2xl'))
 
 const userName = computed(() => userState.value?.name?.split(' ')[0] ?? 'Mau')

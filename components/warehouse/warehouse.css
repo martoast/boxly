@@ -1,0 +1,48 @@
+/* The home of who oversees both warehouses, and San Diego: the guided pickup's look (pickup/pickup.css, everything under .pk) and what those two add. */
+.pk .rows {border-top:1px solid var(--line);margin-top:20px;flex:none}
+.pk .row {display:flex;align-items:center;gap:14px;width:100%;background:none;text-align:left;padding:17px 2px;border-bottom:1px solid var(--line);font-size:18px;font-weight:700;color:var(--ink);text-decoration:none;white-space:nowrap}
+.pk .row:last-child {border:0;padding-bottom:0}
+.pk .row span {margin-left:auto;color:var(--mute);font-weight:600;font-size:16px}
+.pk .row span.red, .pk .line .red {color:#b91c1c}
+.pk .row svg {width:20px;height:20px;margin-right:-4px;color:#cbd5e1;flex:none}
+.pk .live {width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 5px #22c55e2e;margin:0 0 0 5px;flex:none}
+.pk .mid .g {width:auto;padding:0 26px;margin-top:24px}
+.pk p.note, .pk a.note {display:block;flex:none;max-width:none;margin:0 0 14px;text-align:center;font-size:16px;font-weight:600;color:var(--mute)}
+.pk a.note {color:#b91c1c;padding:10px 0;margin-bottom:4px}
+.pk a.g {display:flex;align-items:center;justify-content:center;flex:none;text-decoration:none}
+.pk .sd {flex:1;min-height:0;overflow-y:auto;margin:0 -24px;padding:30px 24px 24px}
+.pk .sd .who {display:flex;align-items:center;gap:12px;margin:0;color:#15803d;font-weight:700;font-size:17px;max-width:none}
+.pk .sd .big {display:flex;align-items:baseline;gap:12px;margin-top:10px}
+.pk .sd .big .num {font-size:104px;letter-spacing:-5px;margin-right:5px}
+.pk .sd .big h1 {color:var(--mute)}
+.pk .sd .bar {background:#e8edf3;height:12px;margin-top:20px}
+.pk .sd .bar i {background:var(--blue)}
+.pk .t {list-style:none;padding:0;margin:26px 0 0}
+.pk .t li {display:flex;gap:16px;padding:0 0 24px;position:relative;font-size:19px;font-weight:700;align-items:flex-start;line-height:30px}
+.pk .t li:last-child {padding-bottom:0}
+.pk .t li::before {content:"";position:absolute;left:14px;top:30px;bottom:0;width:2px;background:#e2e8f0}
+.pk .t li:last-child::before {display:none}
+.pk .t .o {width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:15px;color:#fff;background:#15803d}
+.pk .t .o svg {width:16px;height:16px}
+.pk .t .now .o {background:var(--blue)}
+.pk .t .bad .o {background:#b91c1c}
+.pk .t .todo {color:#94a3b8}
+.pk .t .todo .o {background:#fff;border:2px solid #cbd5e1}
+.pk .t small {display:block;font-size:15px;line-height:1.35;font-weight:500;color:var(--mute)}
+.pk .t span {margin-left:auto;color:var(--mute);font-weight:500;font-size:16px;white-space:nowrap}
+.pk h2 {font-size:19px;font-weight:800;margin-top:34px;color:#b91c1c}
+.pk .sd > h2:first-child {margin-top:0}
+.pk .lines {list-style:none;padding:0;margin-top:26px;border-top:1px solid var(--line)}
+.pk h2 + .lines {margin-top:10px}
+.pk .line {display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);font-size:17px;color:var(--mute);font-weight:500}
+.pk .line:last-child {border-bottom:0}
+.pk .line > b {margin-left:auto;color:var(--ink);font-weight:700;white-space:nowrap}
+.pk .line .no {min-width:0;overflow-wrap:anywhere;padding:10px 0;font-variant-numeric:tabular-nums}
+.pk .line .no b {color:var(--ink);font-size:20px;font-weight:800;margin-left:3px}
+.pk .line .no small {display:block;font-size:15px}
+.pk .line .f {width:auto;height:46px;padding:0 18px;margin-left:auto;border-radius:16px;background:#f1f5f9;color:var(--ink);font-size:16px;font-weight:700;white-space:nowrap}
+.pk .undone {position:fixed;left:0;right:0;bottom:calc(106px + env(safe-area-inset-bottom));display:flex;justify-content:center;max-width:none;margin:0;pointer-events:none}
+.pk .undone span {display:inline-flex;align-items:center;min-height:48px;border-radius:99px;padding:0 20px;background:var(--ink);color:#fff;font-size:17px;font-weight:600;pointer-events:auto}
+.pk .undone button {width:auto;height:48px;margin-right:-12px;padding:0 12px;background:none;color:#fde047;font-weight:700}
+.pk a.back {display:flex;align-items:center;gap:2px;width:auto;padding:0 12px 0 0;margin-left:-8px;text-decoration:none;font-size:15px;color:var(--mute)}
+.pk a.back svg {width:26px;height:26px}

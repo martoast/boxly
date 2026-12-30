@@ -72,11 +72,9 @@ import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoQueueBar from '~/components/admin/BoxPhotoQueueBar.vue'
 import BoxPhotoSearch from '~/components/admin/BoxPhotoSearch.vue'
 import BoxPhotoViewer from '~/components/admin/BoxPhotoViewer.vue'
-import { boxRows, clock, countSent, dayTitle, errorText, goneText, isDay, missingFirst, neededRows, nextBox, nextText, orderOfPhoto, progress, progressText, readDay, refreshed, sentTo, shiftDay, todayIn, withConfirms, withHolds, withTwins } from '~/utils/boxPhotos'
+import { clock, dayTitle, errorText, isDay, neededRows, orderOfPhoto, progressText, shiftDay, todayIn } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
-import { visibleInterval } from '~/utils/sharedPoll'
 
-const { $customFetch } = useNuxtApp()
 const route = useRoute()
 const toast = useToast()
 const { language } = useLanguage()
@@ -91,112 +89,27 @@ const t = computed(() => WORDS[lang.value])
 const today = ref(todayIn())
 const date = computed(() => (isDay(route.query.d) ? route.query.d : today.value))
 const goDay = (d) => navigateTo({ query: d === today.value ? {} : { d } }, { replace: true })
-const orders = ref([])
-const pending = ref([])
-const found = ref([])
+const { orders, pending, found, loading, failed, staleAt, broken, load, fresh, live, ordersNow, pendingNow, count, camera, shoot, next } = useBoxDay({ ns, lang, date, today })
 const searching = ref(false)
-const loading = ref(true)
-const failed = ref('')
-const staleAt = ref(null)
-const broken = new Set() // pictures whose address expired
-const KEEP = 'boxly-box-photos-day' // the last list, for opening the page without signal
-
-let run = 0, shownDay = ''
-const load = async (quiet = false) => {
-  const mine = ++run
-  const day = date.value
-  if (shownDay !== day) { orders.value = []; pending.value = []; loading.value = true }
-  if (!quiet) failed.value = ''
-  try {
-    const d = readDay(await $customFetch(`${ns.value}/box-photos/day`, { query: { date: day }, timeout: 20_000 }))
-    if (mine !== run) return
-    orders.value = shownDay === day ? refreshed(orders.value, d.orders, broken) : missingFirst(d.orders)
-    pending.value = shownDay === day ? refreshed(pending.value, d.pending, broken) : d.pending
-    broken.clear()
-    shownDay = day
-    staleAt.value = null
-    failed.value = ''
-    try { localStorage.setItem(KEEP, JSON.stringify({ day, at: Date.now(), orders: d.orders, pending: d.pending })) } catch {}
-  } catch (e) {
-    if (mine !== run) return
-    if (shownDay !== day) {
-      const kept = saved()
-      if (kept?.day === day) { orders.value = missingFirst(kept.orders); pending.value = kept.pending; shownDay = day; staleAt.value = kept.at } else failed.value = errorText(e, lang.value)
-    } else staleAt.value ||= loadedAt
-  } finally {
-    if (mine === run) { loading.value = false; if (!staleAt.value) loadedAt = Date.now() }
-  }
-}
-let loadedAt = Date.now()
-const saved = () => { try { return JSON.parse(localStorage.getItem(KEEP) || 'null') } catch { return null } }
-watch(date, () => load())
-
-// ---- what the phone has and the API does not yet ----
-const every = computed(() => [...orders.value, ...pending.value, ...found.value])
-const live = (o) => withTwins([withConfirms(withHolds(every.value.find((x) => x.order_id === o.order_id) || o, queue.holds.value), queue.confirms.value)], every.value)[0]
-const ordersNow = computed(() => orders.value.map(live))
 const foundNow = computed(() => found.value.map(live))
-// an order of an earlier day leaves this list when its boxes are done and nothing of it is still going up
-const pendingNow = computed(() => pending.value.filter((o) => !orders.value.some((x) => x.order_id === o.order_id)).map(live))
 const pendingCount = computed(() => pendingNow.value.flatMap((o) => neededRows(o, queue.waiting.value)).filter((r) => !r.done).length)
-const count = computed(() => progress(ordersNow.value, queue.waiting.value))
 const allSaved = computed(() => !count.value.missing && !count.value.onlyHere && !count.value.check)
 /** Every box of the day is done, also with photos still going up. */
 const allSaid = computed(() => count.value.total > 0 && !count.value.missing)
 const card = (o) => ({ order: o, waiting: queue.waiting.value, lang: lang.value, stuck: !!queue.summary.value?.stuck, native: native.value })
-/** Read again, with this order's pictures as they are now: the same number of photos does not mean the same ones. */
-const fresh = (order_id) => {
-  for (const o of every.value) if (o.order_id === order_id) for (const x of [o.unassigned_thumb, ...o.boxes.map((b) => b.thumb)]) if (x) broken.add(x)
-  return load(true)
-}
-const off = [
-  queue.onSent((photo, p) => {
-    if (p.replaces) return fresh(p.order_id) // one for another: the count is the same, the picture is not
-    const at = sentTo(photo, p)
-    if (!at) return
-    for (const l of [orders, pending, found]) l.value = countSent(l.value, at.order_id, at.box_number, photo.thumb_url || p.thumb, photo.kind)
-    // the last one is up: what the API says now (its times, the customer's message)
-    if (!camera.value && !queue.waiting.value.length) load(true)
-  }),
-  queue.onHold(() => load(true)),
-  queue.onConfirm((c) => fresh(c.order_id)),
-]
 
 // ---- actions ----
-const camera = ref(null) // { order, number, files }
 const viewer = ref(null) // { order, number }
 const native = ref(false) // the camera cannot open inside the page: the rows open the phone's own
 const choosing = ref(null)
-const shoot = (order, number, files = null) => { camera.value = { order, number, files } }
 const view = (order, number) => { viewer.value = { order, number } }
 useBackCloses(() => !!(camera.value || viewer.value), () => { camera.value = null; viewer.value = null })
-/** After this box: the next one of the same order, else the next order of the list that is not finished. */
-const next = computed(() => {
-  if (!camera.value) return null
-  const here = live(camera.value.order), open = (o) => neededRows(o, queue.waiting.value).filter((r) => !r.done)
-  const same = nextBox(boxRows(here, queue.waiting.value), camera.value.number)
-  const day = ordersNow.value, at = day.findIndex((o) => o.order_id === here.order_id)
-  const order = same ? here : [...day.slice(at + 1), ...day.slice(0, at + 1), ...pendingNow.value].find((o) => o.order_id !== here.order_id && !goneText(o, lang.value) && open(o).length)
-  if (!order) return null
-  const number = same ? same.number : open(order)[0].number
-  return { order, number, other: !same, text: nextText(order, number, lang.value) }
-})
 const orderOf = (p) => orderOfPhoto(p, [...orders.value, ...pending.value.filter((o) => !o.partial), ...found.value])
 const rescue = async (to) => { const p = choosing.value; choosing.value = null; await queue.move(p.id, to) }
 
 /** "¿De qué caja es?" answered: said here, where it can still be undone. */
 const assigned = ({ text, undo }) => toast.show({ message: text, type: 'success', duration: 7000, action: { label: t.value.undo, callback: async () => { const id = viewer.value?.order.order_id; try { await undo() } catch (e) { toast.show({ message: errorText(e, lang.value), type: 'error' }) } await (id ? fresh(id) : load(true)) } } })
 
-let stop = () => {}
-onMounted(() => {
-  queue.start()
-  load()
-  // an open camera is left alone: the list is read again when it closes
-  stop = visibleInterval(() => { today.value = todayIn(); if (!camera.value) load(true) }, 60_000)
-})
-// the signal is back: the list too. A photo to put in another box: with the boxes the order has now
-watch(queue.online, (on) => { if (on && !camera.value) load(true) })
+// a photo to put in another box: with the boxes the order has now
 watch(choosing, (p) => { if (p) load(true) })
-watch(camera, (c) => { if (!c) { load(true) } })
-onBeforeUnmount(() => { run++; stop(); off.forEach((fn) => fn()) })
 </script>

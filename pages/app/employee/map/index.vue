@@ -1,5 +1,5 @@
 <template>
-  <CustomerMapScreen endpoint="/employee/map" :tabs="tabs" current="/app/employee/map" />
+  <CustomerMapScreen endpoint="/employee/map" :tabs="tabs" :back-to="tabs ? '' : useWarehouseHome()" current="/app/employee/map" />
 </template>
 
 <script setup>
@@ -11,5 +11,5 @@ definePageMeta({
   middleware: ['auth', 'employee'],
 })
 
-const tabs = useOperatorTabs()
+const tabs = useSeesAll() ? null : useOperatorTabs() // his home is the way back, not tabs
 </script>

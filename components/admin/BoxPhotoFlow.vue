@@ -16,7 +16,7 @@
           </div>
           <button type="button" class="h-[68px] shrink-0 rounded-[20px] bg-primary-500 px-4 text-[21px] font-bold text-white" @click="emit(next ? 'next' : 'close')"><span class="line-clamp-2 leading-tight">{{ next ? next.text : t.done }}</span></button>
           <!-- this order is finished: he may stop here -->
-          <button v-if="next?.other" type="button" class="mt-1 h-12 shrink-0 text-base font-semibold text-gray-500" @click="emit('close')">{{ t.backToList }}</button>
+          <button v-if="next?.other" type="button" class="mt-1 h-12 shrink-0 text-base font-semibold text-gray-500" @click="emit('close')">{{ back || t.backToList }}</button>
         </template>
 
         <template v-else>
@@ -64,6 +64,7 @@ const props = defineProps({
   files: { type: Object, default: null },
   next: { type: Object, default: null }, // { text, other }: the box after this one; other: of another order
   allDone: Boolean, // it was the last one of the day
+  back: { type: String, default: '' }, // where closing leads, when it is not the list
   lang: { type: String, required: true },
   ns: { type: String, required: true },
   source: { type: String, default: 'app' },

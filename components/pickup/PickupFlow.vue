@@ -12,8 +12,9 @@
     </section>
 
     <!-- 1. HOME -->
-    <section v-else-if="step === 'home'" class="s">
-      <div class="top"><span>{{ t.hi(me) }}</span><button type="button" class="menu" :aria-label="t.menu" @click="menu = true">☰</button></div>
+    <section v-else-if="step === 'home'" class="s" :style="passing && { visibility: 'hidden' }">
+      <div v-if="boss" class="top"><button type="button" class="back" :aria-label="t.back" @click="leave(SAN_DIEGO)"><ChevronLeftIcon /></button></div>
+      <div v-else class="top"><span>{{ t.hi(me) }}</span><button type="button" class="menu" :aria-label="t.menu" @click="menu = true">☰</button></div>
       <div class="mid">
         <template v-if="home === 'some'"><div class="num">{{ expected }}</div><h1>{{ t.packages(expected) }}</h1></template>
         <h1 v-else-if="home === 'count'">{{ t.countThem }}</h1>
@@ -25,7 +26,7 @@
       <button v-if="home === 'failed'" type="button" class="b" :disabled="busy" @click="load">{{ t.retry }}</button>
       <button v-else-if="home === 'some' || home === 'count'" type="button" class="b" :disabled="busy" @click="begin(false)">{{ t.start }}</button>
       <button v-else-if="home === 'theirs'" type="button" class="b" :disabled="busy" @click="begin(true)">{{ t.join }}</button>
-      <button v-if="home" type="button" class="l" @click="go('scans')">{{ t.else }}</button>
+      <button v-if="home && !boss" type="button" class="l" @click="go('scans')">{{ t.else }}</button>
     </section>
 
     <!-- somebody is on it already -->
@@ -34,7 +35,7 @@
       <div class="mid"><h1>{{ t.already(firstName(other?.by)) }}</h1></div>
       <p v-if="error" class="bad" role="alert">{{ error }}</p>
       <button type="button" class="b" :disabled="busy" @click="begin(true)">{{ t.join }}</button>
-      <button type="button" class="g" @click="step = 'home'">{{ t.notNow }}</button>
+      <button type="button" class="g" @click="boss ? leave(SAN_DIEGO) : step = 'home'">{{ t.notNow }}</button>
     </section>
 
     <!-- 2. COUNT, at the counter, before paying -->
@@ -122,6 +123,7 @@ import PickupWhose from '~/components/pickup/PickupWhose.vue'
 import { indexCustomers } from '~/utils/customerSearch'
 import { TAP_MS, done, drained, left, questions } from '~/utils/pickupScan'
 import { allNumbers, firstName, pickupLang, pickupText, stepOf } from '~/utils/pickupVisit'
+import { HOME, SAN_DIEGO } from '~/utils/warehouseHome'
 import { retryable, withRetry } from '~/utils/labelUploadOutbox'
 import { loadCv } from '~/utils/labelQuad'
 import { scanPhotoSrc } from '~/utils/scanPhoto'
@@ -130,6 +132,9 @@ const props = defineProps({ admin: { type: Boolean, default: false } })
 const { $customFetch } = useNuxtApp()
 const user = useState('user')
 const ns = props.admin ? '/admin' : '/employee'
+const boss = !props.admin && useSeesAll() // comes from his San Diego page, straight into it, and goes back to his home
+const passing = ref(boss && !!useRoute().query.go) // on his way through the first screen: it is not shown
+const leave = (to) => navigateTo(to, { replace: true })
 const api = (path = '', opts) => $customFetch(`${ns}/mailbox-check${path}`, opts)
 const lang = computed(() => pickupLang(user.value, props.admin))
 const t = computed(() => pickupText(lang.value))
@@ -151,7 +156,7 @@ const camera = ref(null)
 const customers = shallowRef(null) // name and city, once per session, in memory only
 const names = new Map()
 
-const scan = usePickupScan({ ns, location: props.admin ? 'san_diego' : null, nameOf: (id) => names.get(id), onSignal: (k) => camera.value?.signal(k), onAgain: () => camera.value?.rearm() })
+const scan = usePickupScan({ ns, location: props.admin || boss ? 'san_diego' : null, nameOf: (id) => names.get(id), onSignal: (k) => camera.value?.signal(k), onAgain: () => camera.value?.rearm() })
 const scanning = computed(() => ['aim', 'reading', 'saving', 'ask', 'wrap'].includes(scan.state.value?.phase))
 const asking = computed(() => scan.state.value?.phase === 'questions')
 const kept = computed(() => scan.photo.value || scanPhotoSrc(scan.state.value?.now?.photo) || '')
@@ -187,7 +192,7 @@ const load = async () => {
     const current = await api('/visits/current')
     if (step.value !== 'home') return // he has already started
     const open = current.visit, v = ended.has(open?.id) ? null : open
-    if (!current.enabled && !v) return go(props.admin ? 'check' : 'scans', true) // the API's own setting is off for this person
+    if (!current.enabled && !v) return boss ? leave(SAN_DIEGO) : go(props.admin ? 'check' : 'scans', true) // the API's own setting is off for this person
     const w = current.waiting
     expected.value = w?.count || null
     numbers.value = allNumbers(w)
@@ -258,7 +263,10 @@ const notNow = async () => {
   scan.forget()
   home.value = ''
   step.value = 'home'
+  passing.value = boss
   await load()
+  if (boss && !pending) return leave(SAN_DIEGO)
+  passing.value = false
 }
 /** From the camera, with nothing scanned yet: what he said was wrong. */
 const recount = () => { have.value = visit.value.counted ?? 0; asked.value = false; step.value = expected.value != null && visit.value.counted === expected.value ? 'count' : 'howmany' }
@@ -365,6 +373,7 @@ const close = async () => {
   home.value = ''
   step.value = 'home'
   await Promise.race([tellNow(), new Promise((r) => setTimeout(r, 4000))]) // what waits now is counted without this one
+  if (boss && !pending) return leave(HOME) // told; without a signal he stays, so it can be
   await load()
 }
 
@@ -403,14 +412,20 @@ const logout = async () => { try { await $customFetch('/auth/logout', { method: 
 
 const onBack = () => { if (document.hidden && held.value) void tellNow(); if (!document.hidden && step.value === 'home' && !busy.value) void load() }
 const onOnline = () => { if (step.value === 'home' && home.value === 'failed' && !busy.value) void load(); else if (pending?.end) void tellFinish(); else if (pending && visit.value) void sendCount() }
-onMounted(() => {
-  void load()
+const route = useRoute()
+onMounted(async () => {
   // ready before he needs them: the reader, the label finder
   void scan.warmReader()
   loadCv().catch(() => {})
   polling = setInterval(look, 20_000)
   document.addEventListener('visibilitychange', onBack)
   window.addEventListener('online', onOnline)
+  await load()
+  // he said "start" on the page before: not once more here. Reloading later does not start another
+  if (!boss || !route.query.go) return
+  window.history.replaceState(window.history.state, '', route.path)
+  if (step.value === 'home' && ['some', 'count', 'theirs'].includes(home.value)) await begin(false)
+  passing.value = false
 })
 onBeforeUnmount(() => { release(); clearTimeout(holdTimer); clearInterval(polling); document.removeEventListener('visibilitychange', onBack); window.removeEventListener('online', onOnline) })
 </script>

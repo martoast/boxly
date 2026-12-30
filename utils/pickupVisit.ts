@@ -57,8 +57,8 @@ const TEXT = {
 }
 /** The warehouse's own language is English today; `pickup_language` on the user (when the API has it) turns Spanish on for one person. */
 export const pickupLang = (user: any, admin: boolean): Lang => (['es', 'en'].includes(user?.pickup_language) ? user.pickup_language : admin ? 'es' : 'en')
-/** The setting pickupFlow (nuxt.config): "admins", "1" everybody, anything else nobody. */
-export const pickupOn = (setting: unknown, user: any) => (String(setting) === '1' || (setting === 'admins' && user?.role === 'admin')) && user?.warehouse_location !== 'tijuana'
+/** The setting pickupFlow (nuxt.config): "admins" (and who oversees both warehouses), "1" everybody, anything else nobody. */
+export const pickupOn = (setting: unknown, user: any) => (String(setting) === '1' || (setting === 'admins' && (user?.role === 'admin' || user?.sees_all_warehouses === true))) && (user?.warehouse_location !== 'tijuana' || user?.sees_all_warehouses === true)
 export const pickupText = (lang: Lang) => TEXT[lang]
 
 // ---- the admin's side: the same visit, step by step ----------------------------------------------
