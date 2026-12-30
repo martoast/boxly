@@ -3,6 +3,7 @@
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
 export const WORDS = {
   es: {
+    edit: 'Editar', addPhotos: 'Agregar fotos', dropHere: 'También puedes arrastrarlas aquí', star: 'Usar como foto principal', starHint: 'La estrella es la foto que recibe el cliente. Los cambios se guardan solos.', needPacked: 'Falta la foto de la caja ya empacada: agrégala y ponle la estrella.', saveFirst: 'Guarda la orden para agregar fotos a la caja nueva.', uploading: 'Subiendo…',
     title: 'Fotos de cajas', previous: 'Día anterior', next: 'Día siguiente', pickDay: 'Elegir día', goToday: 'Hoy',
     search: 'Buscar otra orden', searchHint: 'Nombre, teléfono, correo o número de orden', close: 'Cerrar', none: (q: string) => `No encontramos ninguna orden con "${q}"`, results: (k: number) => n(k, 'orden', 'órdenes'), searchMore: 'Escribe al menos 2 letras o números.', moreResults: 'Hay más: escribe el número de orden',
     loading: 'Cargando…', failed: 'No se pudo cargar', retry: 'Reintentar', offlineList: (h: string) => `Sin conexión. Lista de las ${h}`,
@@ -35,6 +36,7 @@ export const WORDS = {
     block: 'No avisar al cliente', unblock: 'Sí avisar al cliente', blockSaid: 'No se le avisará al cliente', unblockSaid: 'Se le avisará al cliente',
   },
   en: {
+    edit: 'Edit', addPhotos: 'Add photos', dropHere: 'You can also drag them here', star: 'Use as main photo', starHint: 'The star is the photo the customer receives. Changes save on their own.', needPacked: 'The photo of the packed box is missing: add it and give it the star.', saveFirst: 'Save the order to add photos to the new box.', uploading: 'Uploading…',
     title: 'Box photos', previous: 'Previous day', next: 'Next day', pickDay: 'Choose a day', goToday: 'Today',
     search: 'Find another order', searchHint: 'Name, phone, email or order number', close: 'Close', none: (q: string) => `No order found for "${q}"`, results: (k: number) => n(k, 'order', 'orders'), searchMore: 'Type at least 2 letters or numbers.', moreResults: 'There are more: type the order number',
     loading: 'Loading…', failed: 'Could not load', retry: 'Try again', offlineList: (h: string) => `No connection. List from ${h}`,

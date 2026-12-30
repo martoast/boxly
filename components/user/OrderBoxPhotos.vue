@@ -14,23 +14,13 @@
       </div>
     </div>
 
-    <Teleport to="body">
-      <div v-if="shown" ref="root" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" class="fixed inset-0 z-[110] flex flex-col bg-gray-950 text-white outline-none" style="padding-top: env(safe-area-inset-top); padding-bottom: max(0.75rem, env(safe-area-inset-bottom))" @keydown.esc="shown = null" @keydown.left="strip?.go(-1)" @keydown.right="strip?.go(1)">
-        <header class="flex items-center justify-between gap-3 py-2 pl-4 pr-2">
-          <p class="min-w-0 truncate text-lg font-bold">{{ boxTitle(shown.number, total, lang) }}<span v-if="shown.photos.length > 1" class="ml-2 text-[15px] font-medium tabular-nums text-white/80">{{ at + 1 }} {{ es ? 'de' : 'of' }} {{ shown.photos.length }}</span></p>
-          <button type="button" class="grid h-12 w-12 shrink-0 place-items-center rounded-full hover:bg-white/15" :aria-label="es ? 'Cerrar' : 'Close'" @click="shown = null"><XMarkIcon class="h-7 w-7" /></button>
-        </header>
-        <BoxPhotoStrip ref="strip" v-model:at="at" :photos="shown.photos" :name="boxTitle(shown.number, total, lang)" :lang="lang" :renew="read" />
-        <p class="min-h-[28px] px-4 pt-3 text-center text-[15px] text-white/80">{{ when }}</p>
-      </div>
-    </Teleport>
+    <BoxPhotoSlides v-model:at="at" :photos="shown?.photos" :title="shown ? boxTitle(shown.number, total, lang) : ''" :lang="lang" :renew="read" />
   </section>
 </template>
 
 <script setup>
-import { XMarkIcon } from '@heroicons/vue/24/outline'
-import BoxPhotoStrip from '~/components/BoxPhotoStrip.vue'
-import { boxTitle, customerGroups, photoTime } from '~/utils/boxPhotos'
+import BoxPhotoSlides from '~/components/BoxPhotoSlides.vue'
+import { boxTitle, customerGroups } from '~/utils/boxPhotos'
 
 const props = defineProps({ orderId: { type: [Number, String], required: true } })
 const { $customFetch } = useNuxtApp()
@@ -42,13 +32,9 @@ const total = computed(() => Math.max(answer.value?.boxes_total || 0, groups.val
 const title = computed(() => (es.value ? (total.value > 1 ? 'Lo que va en tus cajas' : 'Lo que va en tu caja') : total.value > 1 ? 'What goes in your boxes' : 'What goes in your box'))
 
 const number = ref(null)
-const at = ref(0)
-const root = ref(null)
-const strip = ref(null)
-const shown = computed({ get: () => groups.value.find((g) => g.number === number.value) || null, set: () => { number.value = null } })
-const open = (g, i) => { at.value = i; number.value = g.number; nextTick(() => root.value?.focus()) }
-const when = computed(() => { const p = shown.value?.photos[at.value]; const time = p && photoTime(p, lang.value); return time ? `${p.taken_at ? (es.value ? 'Tomada' : 'Taken') : es.value ? 'Recibida' : 'Received'} ${time}` : '' })
-useBackCloses(() => !!shown.value, () => { shown.value = null })
+const at = ref(null)
+const shown = computed(() => groups.value.find((g) => g.number === number.value) || null)
+const open = (g, i) => { number.value = g.number; at.value = i }
 
 // switched off, or no answer: the page is the same as before. Never an error for something the customer did not ask for
 const read = async () => { answer.value = await $customFetch(`/orders/${props.orderId}/box-photos`) }

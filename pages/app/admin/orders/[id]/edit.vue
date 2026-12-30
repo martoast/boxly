@@ -748,6 +748,9 @@
               </div>
             </div>
 
+            <!-- What went into each box: add, take off, and the main one -->
+            <BoxPhotoEditor :order-id="order.id" :order-number="order.order_number" :customer="order.user?.name" :new-box="form.boxes.some((b) => !b.id)" />
+
             <!-- Financial Information -->
             <div
               class="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 lg:p-8 animate-fadeIn"
@@ -1579,6 +1582,7 @@
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from "vue";
 import { boxDims } from "~/utils/boxDims";
+import BoxPhotoEditor from "~/components/admin/BoxPhotoEditor.vue";
 import {
   Dialog,
   DialogPanel,

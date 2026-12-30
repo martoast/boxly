@@ -1,5 +1,5 @@
 <template>
-  <!-- One box's photos, one at a time. Packing (`from` BoxPhotoFlow): take it off, or again. The order page (`office`) has the rest behind one "⋯" -->
+  <!-- One box's photos, one at a time. Packing (`from` BoxPhotoFlow): take it off, or again. -->
   <Teleport to="body">
     <div ref="root" role="dialog" aria-modal="true" :aria-label="t.see" tabindex="-1" class="fixed inset-0 z-[110] bg-white text-gray-900 outline-none" style="padding-top: env(safe-area-inset-top); padding-bottom: max(0.5rem, env(safe-area-inset-bottom))" @keydown.esc="emit('close')" @keydown.left="strip?.go(-1)" @keydown.right="strip?.go(1)">
       <div class="mx-auto flex h-full w-full max-w-xl flex-col px-5">
@@ -8,7 +8,6 @@
             <h2 class="truncate text-[22px] font-extrabold leading-tight">{{ order.customer }}</h2>
             <p v-if="under" class="truncate text-base font-semibold text-gray-500">{{ under }}</p>
           </div>
-          <button v-if="office && !past && photo" type="button" class="-mr-3 -mt-1.5 ml-auto grid h-12 w-12 shrink-0 place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.more" @click="more = true"><EllipsisHorizontalIcon class="h-8 w-8" /></button>
           <button type="button" class="-mr-2 -mt-1.5 grid h-12 w-12 shrink-0 place-items-center rounded-full text-gray-500 hover:bg-gray-100" :aria-label="t.close" @click="emit('close')"><XMarkIcon class="h-7 w-7" /></button>
         </header>
 
@@ -29,7 +28,7 @@
         <p v-else-if="note" role="status" class="flex min-h-[44px] items-center justify-center text-[17px] font-semibold">{{ noteText }}<button v-if="note.undo" type="button" :disabled="saving" class="h-11 shrink-0 px-3 font-bold text-primary-600" @click="note.undo()">{{ t.undo }}</button></p>
         <p v-else-if="photo" class="flex min-h-[44px] items-center justify-center text-base" :class="wrong ? 'font-semibold text-red-700' : 'text-gray-500'">{{ wrong || when }}</p>
 
-        <footer v-if="photo && !past" class="pt-2">
+        <footer v-if="photo" class="pt-2">
           <div v-if="asking" role="alert">
             <p class="text-center text-[17px] font-semibold">{{ t.sureDelete }}</p>
             <div class="mt-3 grid grid-cols-2 gap-3"><button type="button" class="h-[64px] rounded-[20px] bg-gray-100 text-lg font-bold" @click="asking = false">{{ t.keepShot }}</button><button type="button" class="h-[64px] rounded-[20px] bg-red-600 text-lg font-bold text-white" @click="remove">{{ t.del }}</button></div>
@@ -53,24 +52,13 @@
     </div>
   </Teleport>
   <BoxPhotoCamera v-if="retaking" :order="whole" :number="number" :replaces="retaking" :lang="lang" :source="source" @close="retaking = null; root?.focus()" @taken="retaken" />
-  <template v-if="office">
-    <MailboxSheet :open="more" :title="t.more" :close-label="t.close" @close="more = false">
-      <p v-if="photo" class="text-[15px] leading-snug text-gray-600"><span v-for="d in details" :key="d" class="block break-words">{{ d }}</span></p>
-      <button v-for="a in extra" :key="a.label" type="button" class="flex min-h-[56px] w-full items-center border-b border-gray-100 text-left text-[17px] font-semibold last:border-0" @click="more = false; a.go()">{{ a.label }}</button>
-    </MailboxSheet>
-    <BoxPhotoMoveSheet :open="moving" :order="whole" :number="number" :lang="lang" :ns="ns" :saving="saving" :error="error" @close="moving = false" @move="move" />
-    <BoxPhotoShareSheet :open="sharing" :order="whole" :groups="group ? [group] : []" :lang="lang" @close="sharing = false" />
-  </template>
 </template>
 
 <script setup>
-import { EllipsisHorizontalIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BoxPhotoStrip from '~/components/BoxPhotoStrip.vue'
 import BoxPhotoCamera from '~/components/admin/BoxPhotoCamera.vue'
-import MailboxSheet from '~/components/admin/MailboxSheet.vue'
-import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
-import BoxPhotoShareSheet from '~/components/admin/BoxPhotoShareSheet.vue'
-import { boxTitle, boxTotal, clock, errorText, openHolds, photoGroups, photoTime, readDetail, reasonText, replacedPhotos, sizeOf, whenText, withHolds, withSent } from '~/utils/boxPhotos'
+import { boxTitle, boxTotal, errorText, openHolds, photoGroups, readDetail, sizeOf, whenText, withHolds, withSent } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 
 const props = defineProps({
@@ -78,17 +66,15 @@ const props = defineProps({
   number: { type: Number, default: null },
   start: { type: [Number, String], default: null }, // the photo that was tapped; else the newest
   detail: { type: Object, default: null }, // the order page already has them
-  past: Boolean, // the ones that were taken again: only to look at
   from: { type: String, default: null }, // camera | grid: BoxPhotoFlow, which takes photos off and gives them back
   show: { type: Function, default: () => true },
   removed: Boolean, // one was just taken off, and can come back
   problem: { type: String, default: '' },
-  office: Boolean, // the order page: the tools nobody needs while packing
   source: { type: String, default: 'app' },
   ns: { type: String, required: true },
   lang: { type: String, required: true },
 })
-const emit = defineEmits(['close', 'changed', 'add', 'assigned', 'past', 'remove', 'undo'])
+const emit = defineEmits(['close', 'changed', 'add', 'assigned', 'remove', 'undo'])
 const { $customFetch } = useNuxtApp()
 const queue = useBoxPhotoQueue()
 const t = computed(() => WORDS[props.lang])
@@ -101,14 +87,14 @@ const failed = ref('')
 // no signal: what is on this phone can still be seen, moved and deleted, with the boxes the list knew
 const partial = ref(false)
 const total = computed(() => boxTotal(whole.value))
-const group = computed(() => (props.past ? { number: props.number, label: null, photos: replacedPhotos(detail.value) } : detail.value ? photoGroups(detail.value, queue.waiting.value, props.order.order_id).find((g) => g.number === props.number) : null))
+const group = computed(() => (detail.value ? photoGroups(detail.value, queue.waiting.value, props.order.order_id).find((g) => g.number === props.number) : null))
 const photos = computed(() => (group.value?.photos || []).filter(props.show))
 const at = ref(0)
 const photo = computed(() => photos.value[at.value] || null)
 watch(() => photos.value.length, (n) => { if (at.value >= n) at.value = Math.max(0, n - 1); asking.value = false; if (props.from) nextTick(() => strip.value?.go(0, 'instant')) })
 /** A photo that has no box while the order has some: which one is all there is to say. */
-const asks = computed(() => !props.past && props.number == null && whole.value.boxes.length > 0)
-const under = computed(() => (props.past ? [t.value.before, total.value > 1 && photo.value?.box_number ? boxTitle(photo.value.box_number, 0, props.lang) : ''].filter(Boolean).join(' · ') : [total.value > 1 && props.number != null ? boxTitle(props.number, total.value, props.lang) : '', props.order.twin ? props.order.order_number : ''].filter(Boolean).join(' · ')))
+const asks = computed(() => props.number == null && whole.value.boxes.length > 0)
+const under = computed(() => [total.value > 1 && props.number != null ? boxTitle(props.number, total.value, props.lang) : '', props.order.twin ? props.order.order_number : ''].filter(Boolean).join(' · '))
 watch(at, () => { asking.value = false; if (!saving.value && !(note.value?.on && queue.idOf(note.value.on) === queue.idOf(photo.value?.id))) note.value = null })
 let looking = null // the photo on screen, until the next one is
 watch(photo, (p) => { looking = p?.id ?? null }, { flush: 'post' })
@@ -117,7 +103,7 @@ const held = computed(() => {
   if (!detail.value || !photo.value) return null
   return openHolds(withHolds(readDetail(detail.value), queue.holds.value)).find((h) => h.photo_ids.includes(photo.value.id) || (!h.photo_ids.length && h.box_number === props.number)) || null
 })
-const when = computed(() => (props.past && photo.value.replaced ? t.value.changedBy(photo.value.replaced.by, clock(photo.value.replaced.at, props.lang)) : asks.value && photo.value.was_box ? t.value.wasIn(photo.value.was_box) : whenText(photo.value, props.lang)))
+const when = computed(() => (asks.value && photo.value.was_box ? t.value.wasIn(photo.value.was_box) : whenText(photo.value, props.lang)))
 /** Only when something is not as it should be. */
 const wrong = computed(() => {
   const p = photo.value
@@ -165,49 +151,27 @@ const say = (n) => {
   note.value = n
   if (n && !(n.on && queue.waiting.value.some((p) => p.id === n.on))) noteTimer = setTimeout(() => { note.value = null; if (!photos.value.length && !loading.value) emit('close') }, NOTE_MS)
 }
-const moving = ref(false)
-const sharing = ref(false)
-const more = ref(false)
 const asking = ref(false)
-// ---- the order page's "⋯". A photo still on this phone can be moved, shared, reported or deleted; the rest needs the API to have it
-const canHide = computed(() => !photo.value?.local && props.number != null && !photo.value?.needs_check)
-const details = computed(() => {
-  const p = photo.value
-  return [`${p.taken_at ? t.value.takenAt : t.value.savedAt} ${photoTime(p, props.lang)}${p.by ? ` ${t.value.by} ${p.by}` : ''}`, held.value && [reasonText(held.value.reason, props.lang), held.value.note].filter(Boolean).join('. '), p.note, p.hidden ? t.value.hidden : p.main && photos.value.length > 1 ? t.value.main : '', detail.value?.deleted ? t.value.deletedCount(detail.value.deleted) : ''].filter(Boolean)
-})
-const earlier = computed(() => replacedPhotos(detail.value).length)
-const extra = computed(() => (!photo.value ? [] : [
-  { label: t.value.move, go: () => { error.value = ''; moving.value = true } },
-  canHide.value && (photo.value.hidden ? { label: t.value.unhide, go: () => hide(false) } : { label: t.value.hideFull, go: () => hide(true) }),
-  canHide.value && !photo.value.main && !photo.value.hidden && photos.value.length > 1 && { label: t.value.makeMain, go: makeMain },
-  { label: t.value.share, go: () => { sharing.value = true } },
-  earlier.value && { label: t.value.previousPhotos(earlier.value), go: () => emit('past') },
-].filter(Boolean)))
 const change = async (work, done) => {
   saving.value = true
   error.value = ''
   try {
     await work()
     say(done)
-    moving.value = false
     emit('changed')
     await read().catch(() => {})
     nextTick(() => strip.value?.go(0, 'instant'))
   } catch (e) {
     error.value = errorText(e, props.lang)
-    if (!moving.value) say({ text: error.value })
+    say({ text: error.value })
   } finally { saving.value = false }
 }
 const call = (id, method, path = '', body) => $customFetch(`${props.ns}/box-photos/${id}${path}`, { method, body })
 const set = (id, body) => call(id, 'PATCH', '', body)
-const hide = (hidden) => {
-  const p = photo.value
-  return change(() => set(p.id, { hidden }), { text: hidden ? t.value.hiddenSaid : t.value.shownSaid, undo: () => change(() => set(p.id, { hidden: !hidden }), { text: hidden ? t.value.shownSaid : t.value.hiddenSaid }) })
-}
 
 // ---- taken again: the old one stays until the API has the new one ----
 const retaking = ref(null)
-const canRetake = computed(() => !props.past && !props.order.gone)
+const canRetake = computed(() => !props.order.gone)
 /** A review is, or was, about this photo: it is evidence, so the new one is only added. */
 const proof = computed(() => !!detail.value && !!photo.value && withHolds(readDetail(detail.value), queue.holds.value).holds.some((h) => h.photo_ids.includes(photo.value.id)))
 const noteText = computed(() => {
@@ -232,7 +196,6 @@ const undoRetake = async (id, old) => {
   }, { text: t.value.retakeUndone })
   show(queue.idOf(old))
 }
-const makeMain = () => { const p = photo.value; return change(() => set(p.id, { main: true }), { text: t.value.mainSaid }) }
 const remove = () => {
   const p = photo.value
   asking.value = false
