@@ -540,6 +540,7 @@
                 <!-- Customer & Guia -->
                 <div class="flex items-center justify-between text-sm">
                   <span class="text-gray-500">{{ box.order?.user?.name }}</span>
+                  <BoxPhotoMark :text="photoMarks.box(box.order?.id, box.id)?.text || ''" :red="photoMarks.box(box.order?.id, box.id)?.red" />
                   <div class="flex items-center gap-2">
                     <span v-if="box.guia_number" class="font-mono text-xs text-primary-600">{{ box.guia_number }}</span>
                     <span v-if="box.gia_full_url" class="w-2 h-2 bg-green-500 rounded-full" :title="t.hasGia"></span>
@@ -657,6 +658,7 @@
                       ]">
                         {{ getStatusLabel(box.order?.status) }}
                       </span>
+                      <div v-if="photoMarks.box(box.order?.id, box.id)" class="mt-1"><BoxPhotoMark v-bind="photoMarks.box(box.order?.id, box.id)" /></div>
                     </div>
                   </td>
 
@@ -811,6 +813,7 @@
 </template>
 
 <script setup>
+import BoxPhotoMark from '~/components/admin/BoxPhotoMark.vue'
 import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 
 // Use composable for status colors and labels
@@ -824,6 +827,7 @@ definePageMeta({
 
 // Nuxt imports
 const { $customFetch, $toast } = useNuxtApp()
+const photoMarks = useBoxPhotoMarks()
 const router = useRouter()
 
 // Use the language composable

@@ -2,7 +2,7 @@
   <section class="s dark" @pointerdown="cam.resumeAudio()">
     <div ref="stage" class="cam">
       <video ref="video" playsinline muted autoplay @click="cam.focusAt" />
-      <img v-if="asking && (photo || state.now.photo)" :src="photo || state.now.photo" alt="">
+      <img v-if="asking && (photo || state.now.photo)" :src="photo || scanPhotoSrc(state.now.photo)" alt="">
     </div>
     <div v-if="cam.flash.value" class="flash" />
     <div v-if="!asking" class="frame" :class="look" />
@@ -51,6 +51,7 @@
 import { BoltIcon, ChevronLeftIcon } from '@heroicons/vue/24/solid'
 import PickupWhose from '~/components/pickup/PickupWhose.vue'
 import { GOT_MS, canShoot, closer, done, left, offerAnyway, shown } from '~/utils/pickupScan'
+import { scanPhotoSrc } from '~/utils/scanPhoto'
 
 /** The full-screen camera of a pickup. It draws the state (utils/pickupScan) and tells it what the camera sees; it decides nothing. */
 const props = defineProps({

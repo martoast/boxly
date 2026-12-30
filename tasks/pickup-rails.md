@@ -38,5 +38,6 @@ Run for real (API on MySQL 8, built app, a live fake camera, two or three browse
 - [x] The questions at the end are the same sheet over the photo of the label
 - [x] The clerk's step and number survive a reload; the phone never counts one more than the API; one question for one package
 - [x] Admin: how it ended is one line ("Escaneó 10 de 12, no encontró 2"); what he is picking up is not "por recoger" any more
+- [x] Merged with main of 2026-12-29: Box photos is in the menu. A kept label's photo that comes from the API goes through /scan-photos (this page is cross-origin isolated; the photo store alone is blocked there)
 
 Changed from the approved design, for Alex to see: no bars and no "Count" / "Finish" on top; "Move closer" is plain text ("Hold still" when the label already fills the view) and the photo is the button; "I don't know" is a button and "Not a customer's" is at the top right.

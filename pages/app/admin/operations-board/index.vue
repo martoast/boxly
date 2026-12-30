@@ -107,7 +107,7 @@
             >
               <template #item="{ element }">
                 <div v-show="cardMatches(element)">
-                  <OpsCard :card="element" :badge-meta="badgeMeta" :lang="lang" @open="openDetail(element)" />
+                  <OpsCard :card="element" :badge-meta="badgeMeta" :lang="lang" :photo-mark="photoMarks.mark(element.id) || ''" :photo-red="photoMarks.red(element.id)" @open="openDetail(element)" />
                 </div>
               </template>
             </draggable>
@@ -242,6 +242,7 @@ import OpsOrderModal from '~/components/admin/OpsOrderModal.vue'
 definePageMeta({ layout: 'admin', middleware: ['auth', 'admin'] })
 
 const { $customFetch, $toast } = useNuxtApp()
+const photoMarks = useBoxPhotoMarks()
 const { t: createTranslations, language } = useLanguage()
 
 const translations = {

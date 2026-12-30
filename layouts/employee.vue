@@ -24,12 +24,12 @@
     <!-- Mau's sections (Alex, 2026-10-08): the dashboard (scans + numbers), the PO box check, the customer
          map (full screen, its own page) and drop-offs -->
     <nav class="bg-white border-b border-gray-100">
-      <div :class="width" class="mx-auto px-2 sm:px-4 flex sm:gap-1">
+      <div :class="width" class="mx-auto px-2 sm:px-4 flex overflow-x-auto sm:gap-1">
         <NuxtLink
           v-for="tab in operatorTabs"
           :key="tab.route"
           :to="tab.route"
-          class="px-2.5 sm:px-3 py-3 text-sm whitespace-nowrap font-medium border-b-2 transition-colors"
+          class="px-2 min-[380px]:px-2.5 sm:px-3 py-3 text-sm whitespace-nowrap font-medium border-b-2 transition-colors"
           :class="route.path.startsWith(tab.route) ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
         >
           {{ tab.label }}

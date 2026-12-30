@@ -13,9 +13,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   // The warehouse employee's app is a few sections — dashboard (label scans), customer map,
-  // drop-offs (Alex, 2026-10-08), and in San Diego the PO box check; anything else (the old Packages page, old bookmarks) lands on
+  // drop-offs (Alex, 2026-10-08), box photos, and in San Diego the PO box check; anything else (the old Packages page, old bookmarks) lands on
   // the dashboard — or on the guided pickup when it is on.
-  if (![...(usePickupOn() ? ['/app/employee/pickup'] : []), '/app/employee/label-scans', '/app/employee/map', '/app/employee/drop-off-receipts', ...(userState.value.warehouse_location === 'tijuana' ? [] : ['/app/employee/mailbox-check'])].some((p) => to.path.startsWith(p))) {
+  if (![...(usePickupOn() ? ['/app/employee/pickup'] : []), '/app/employee/label-scans', '/app/employee/map', '/app/employee/drop-off-receipts', '/app/employee/box-photos', ...(userState.value.warehouse_location === 'tijuana' ? [] : ['/app/employee/mailbox-check'])].some((p) => to.path.startsWith(p))) {
     return navigateTo(useWarehouseHome())
   }
 })

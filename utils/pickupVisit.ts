@@ -39,7 +39,7 @@ const TEXT = {
     questions: (k: number) => `${k} ${n(k, 'question', 'questions')}`, left: 'left to scan', van: 'Check the van and inside the bags.', them: (k: number) => n(k, 'Scan it', 'Scan them'), cantFind: (k: number) => n(k, "I can't find it", "I can't find them"),
     all: (k: number) => (k === 1 ? '1 scanned' : `All ${k} scanned`), oneMore: 'I have one more', found: (k: number) => n(k, 'I found it', 'I found one'), youreDone: (name: string) => `You're done, ${name}.`, take: "OK. We'll take it\nfrom here.", knows: (k: number) => `The team knows ${k} ${n(k, 'is', 'are')} missing.`, close: 'Close',
     already: (name: string) => `${name} is already\non it. Join?`, join: 'Join', notNow: 'Not now', noCamera: 'Camera not available. Allow the camera for this site.', retry: 'Try again', offline: 'No connection', offlineHint: 'Try again in a moment.', wait: 'One moment…',
-    pages: { scans: 'Label scans', check: 'PO box check', map: 'Map', drops: 'Drop-offs', out: 'Log out' },
+    pages: { scans: 'Label scans', check: 'PO box check', boxes: 'Box photos', map: 'Map', drops: 'Drop-offs', out: 'Log out' },
   },
   es: {
     hi: (name: string) => `Hola, ${name}`, menu: 'Menú', packages: (k: number) => n(k, 'paquete espera\nen el buzón', 'paquetes esperan\nen el buzón'), start: 'Iniciar recolección', else: 'Escanear otra cosa',
@@ -52,7 +52,7 @@ const TEXT = {
     questions: (k: number) => `${k} ${n(k, 'pregunta', 'preguntas')}`, left: 'por escanear', van: 'Revisa la camioneta y dentro de las bolsas.', them: (k: number) => n(k, 'Escanearlo', 'Escanearlos'), cantFind: (k: number) => n(k, 'No lo encuentro', 'No los encuentro'),
     all: (k: number) => (k === 1 ? '1 escaneado' : `Los ${k} escaneados`), oneMore: 'Tengo uno más', found: (k: number) => n(k, 'Ya lo encontré', 'Encontré uno'), youreDone: (name: string) => `Terminaste, ${name}.`, take: 'Listo. Nosotros\nseguimos.', knows: (k: number) => `El equipo ya sabe que ${n(k, 'falta', 'faltan')} ${k}.`, close: 'Cerrar',
     already: (name: string) => `${name} ya está\nen eso. ¿Te unes?`, join: 'Unirme', notNow: 'Ahora no', noCamera: 'No hay cámara. Permite la cámara para este sitio.', retry: 'Intentar de nuevo', offline: 'Sin conexión', offlineHint: 'Intenta de nuevo en un momento.', wait: 'Un momento…',
-    pages: { scans: 'Escaneo de etiquetas', check: 'Cuadre del buzón', map: 'Mapa', drops: 'Recibos de entrega', out: 'Cerrar sesión' },
+    pages: { scans: 'Escaneo de etiquetas', check: 'Cuadre del buzón', boxes: 'Fotos de cajas', map: 'Mapa', drops: 'Recibos de entrega', out: 'Cerrar sesión' },
   },
 }
 /** The warehouse's own language is English today; `pickup_language` on the user (when the API has it) turns Spanish on for one person. */

@@ -124,6 +124,7 @@ import { TAP_MS, done, drained, left, questions } from '~/utils/pickupScan'
 import { allNumbers, firstName, pickupLang, pickupText, stepOf } from '~/utils/pickupVisit'
 import { retryable, withRetry } from '~/utils/labelUploadOutbox'
 import { loadCv } from '~/utils/labelQuad'
+import { scanPhotoSrc } from '~/utils/scanPhoto'
 
 const props = defineProps({ admin: { type: Boolean, default: false } })
 const { $customFetch } = useNuxtApp()
@@ -153,7 +154,7 @@ const names = new Map()
 const scan = usePickupScan({ ns, location: props.admin ? 'san_diego' : null, nameOf: (id) => names.get(id), onSignal: (k) => camera.value?.signal(k), onAgain: () => camera.value?.rearm() })
 const scanning = computed(() => ['aim', 'reading', 'saving', 'ask', 'wrap'].includes(scan.state.value?.phase))
 const asking = computed(() => scan.state.value?.phase === 'questions')
-const kept = computed(() => scan.photo.value || scan.state.value?.now?.photo || '')
+const kept = computed(() => scan.photo.value || scanPhotoSrc(scan.state.value?.now?.photo) || '')
 const missing = computed(() => (scan.state.value ? left(scan.state.value) : 0))
 
 // ---- A DOUBLE TAP (gloves, a slow phone) IS ONE TAP: the buttons of every screen are in the same place, and three quick ones used to end the
@@ -395,7 +396,7 @@ const endedByOther = async (id) => {
 
 // ---- everything else --------------------------------------------------------------------------
 const PATHS = props.admin ? { scans: '/app/admin/label-scans', check: '/app/admin/mailbox-check' }
-  : { scans: '/app/employee/label-scans', check: '/app/employee/mailbox-check', map: '/app/employee/map', drops: '/app/employee/drop-off-receipts' }
+  : { scans: '/app/employee/label-scans', check: '/app/employee/mailbox-check', boxes: '/app/employee/box-photos', map: '/app/employee/map', drops: '/app/employee/drop-off-receipts' }
 const pages = Object.keys(PATHS)
 const go = (p, replace = false) => navigateTo(PATHS[p], { replace })
 const logout = async () => { try { await $customFetch('/auth/logout', { method: 'POST' }) } catch {} user.value = null; await navigateTo('/login') }

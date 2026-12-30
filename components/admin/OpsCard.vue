@@ -15,16 +15,20 @@
       <span class="text-[11px] text-gray-400 truncate">{{ metaLine }}</span>
       <span class="text-[10px] text-gray-300 font-mono shrink-0">{{ shortNumber }}</span>
     </div>
+    <BoxPhotoMark v-if="photoMark" class="mt-1" :text="photoMark" :red="photoRed" />
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import BoxPhotoMark from '~/components/admin/BoxPhotoMark.vue'
 
 const props = defineProps({
   card: { type: Object, required: true },
   badgeMeta: { type: Object, required: true },
   lang: { type: String, default: 'es' },
+  photoMark: { type: String, default: '' }, // "Sin fotos": boxes that ship without a photo of what went in
+  photoRed: { type: Boolean, default: false },
   isStatic: { type: Boolean, default: false },
 })
 

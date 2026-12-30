@@ -397,6 +397,9 @@
             </div>
           </div>
 
+          <!-- What went into each box (Alex 2026-12-29) -->
+          <BoxPhotoPanel :key="order.id" :order-id="order.id" :order-number="order.order_number" :customer="order.user?.name" />
+
           <!-- ============================================== -->
           <!-- NEW STRUCTURE: Multiple Boxes with per-box GIA -->
           <!-- ============================================== -->
@@ -1343,6 +1346,7 @@ import OrderProofs from "~/components/OrderProofs.vue";
 import { ref, computed, onMounted } from "vue";
 import AdminOrderHeader from "~/components/admin/AdminOrderHeader.vue";
 import AdminOrderItemsList from "~/components/admin/AdminOrderItemsList.vue";
+import BoxPhotoPanel from "~/components/admin/BoxPhotoPanel.vue";
 import AdminOrderTimeline from "~/components/admin/AdminOrderTimeline.vue";
 import AdminOrderModalStartProcessing from "~/components/admin/AdminOrderModalStartProcessing.vue";
 import AdminOrderModalConsolidate from "~/components/admin/AdminOrderModalConsolidate.vue";
