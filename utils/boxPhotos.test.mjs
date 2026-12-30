@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import * as B from './boxPhotos.ts'
 
-const o = (id, boxes, unassigned = 0) => ({ order_id: id, order_number: `B-${id}`, customer: 'Ana Torres', boxes: boxes.map((photos, i) => ({ number: i + 1, label: 'Large 66x40x38', photos, visible: photos, thumb: photos ? `t${id}.${i}` : null, told_at: null })), unassigned, needs_check: 0, holds: [], last_photo_at: null, blocked: false, customer_visible: true, notify_at: null, cancelled: false, gone: false })
+const o = (id, boxes, unassigned = 0) => ({ order_id: id, order_number: `B-${id}`, customer: 'Ana Torres', boxes: boxes.map((photos, i) => ({ number: i + 1, label: 'Large 66x40x38', photos, visible: photos, thumb: photos ? `t${id}.${i}` : null, told_at: null, packed: photos ? 1 : 0, confirmed_at: photos > 1 ? 'x' : null, confirmed: photos > 1 })), unassigned, needs_check: 0, holds: [], last_photo_at: null, blocked: false, customer_visible: true, messages_on: true, ready_at: null, no_box: null, packages: null, notify_at: null, cancelled: false, gone: false })
 const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order_id, box_number, state: 'waiting', thumb: 'local', at: 1, ...more })
 
 { // days in Tijuana's time, and their names
@@ -26,12 +26,16 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
   assert.deepEqual(B.readDay(null), { date: null, orders: [], pending: [] }); assert.equal(B.readOrders({ data: [o(1, [0])] }).length, 1)
   console.log('ok - reads the day')
 }
-{ // progress: boxes, not orders; photos on the phone count and are told apart; refused ones do not count
-  const orders = [o(1, [2]), o(2, [0, 0, 1]), o(3, []), o(4, [], 2)]
+{ // progress: boxes, not orders. Done = "es todo" said + the packed box; a photo alone, or many, never is. What is on the phone counts and is told apart; refused ones do not
+  const orders = [o(1, [2]), o(2, [0, 0, 2]), o(3, []), { ...o(4, [], 2), no_box: { packed: 1, confirmed: true } }]
   assert.deepEqual(B.progress(orders), { total: 6, done: 3, onlyHere: 0, missing: 3, check: 0 })
-  assert.deepEqual(B.progress(orders, [w(2, 1), w(2, 2, { state: 'refused' }), w(3, null)]), { total: 6, done: 5, onlyHere: 3, missing: 1, check: 0 })
+  assert.deepEqual(B.progress(orders, [w(2, 1), w(2, 2, { state: 'refused' }), w(3, null)]), { total: 6, done: 3, onlyHere: 3, missing: 3, check: 0 })
+  const here = [w(2, 1, { kind: 'table' }), w(2, 1, { kind: 'packed' }), w(3, null, { kind: 'table' }), w(3, null, { kind: 'packed' })], said = [{ order_id: 2, box_number: 1 }, { order_id: 3, box_number: null }]
+  assert.equal(B.progress(orders, here).done, 3, 'nobody said it is everything'); assert.equal(B.progress(orders.map((x) => B.withConfirms(x, said)), here).done, 5)
+  assert.equal(B.progress(orders.map((x) => B.withConfirms(x, said)), here.filter((x) => x.kind === 'table')).done, 3, 'and the packed box is missing'); assert.equal(B.progress(orders.map((x) => B.withConfirms(x, said)), here.filter((x) => x.kind === 'packed')).done, 3)
+  assert.equal(B.progress([{ ...o(1, [9]), boxes: [{ ...o(1, [9]).boxes[0], confirmed: false, packed: 0 }] }]).done, 0, 'nine photos the old way')
   assert.equal(B.progress([{ ...orders[0], needs_check: 2 }]).check, 2)
-  assert.equal(B.progress([o(1, [1])], [w(1, 1)]).onlyHere, 1, 'a box with one saved and one still here is not all saved')
+  assert.equal(B.progress([o(1, [2])], [w(1, 1)]).onlyHere, 1, 'a box with one saved and one still here is not all saved')
   assert.deepEqual(B.progress(orders, [w(2, 1, { removed: true })]).done, 3)
   assert.deepEqual([3, 1, 0].map((missing) => B.progressText({ missing }, 'es')), ['Faltan 3 cajas', 'Falta 1 caja', 'Todo listo']); assert.equal(B.progressText({ missing: 1 }, 'en'), '1 box to go')
   console.log('ok - "3 de 6 cajas con fotos"')
@@ -46,20 +50,22 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
 }
 { // the next box: forward, then back, skipping the ones done; nothing left = nothing offered
   const rows = B.boxRows(o(1, [0, 2, 0]), [])
-  assert.equal(B.nextBox(rows, 1).number, 3); assert.equal(B.nextBox(rows, 3).number, 1); assert.equal(B.nextBox(B.boxRows(o(1, [1, 2])), 1), null); assert.equal(B.nextBox(rows, null), null)
+  assert.equal(B.nextBox(rows, 1).number, 3); assert.equal(B.nextBox(rows, 3).number, 1); assert.equal(B.nextBox(B.boxRows(o(1, [2, 2])), 1), null); assert.equal(B.nextBox(B.boxRows(o(1, [2, 1])), 1).number, 2, 'one that was only begun');
+  assert.equal(B.nextText({ ...o(1, [2, 0]), customer: 'Sandra Ejemplo' }, 2, 'es'), 'Siguiente: Sandra, caja 2'); assert.equal(B.nextText({ ...o(1, [0]), customer: 'Sandra Ejemplo' }, 1, 'en'), 'Next: Sandra'); assert.equal(B.nextBox(rows, null), null)
   console.log('ok - next box without photos')
 }
 { // the list: missing first on opening; a refresh moves nothing and does not load the same picture again
-  const sorted = B.missingFirst([o(1, [1]), o(2, [0]), o(3, [1, 0]), o(4, [2])]); assert.deepEqual(sorted.map((x) => x.order_id), [2, 3, 1, 4])
-  const now = [o(1, [1]), o(2, [1]), o(9, [0]), o(3, [1, 0])].map((x) => ({ ...x, boxes: x.boxes.map((b) => ({ ...b, thumb: b.thumb && b.thumb + '?new' })) }))
+  const sorted = B.missingFirst([o(1, [2]), o(2, [0]), o(3, [2, 0]), o(4, [2])]); assert.deepEqual(sorted.map((x) => x.order_id), [2, 3, 1, 4])
+  const now = [o(1, [2]), o(2, [1]), o(9, [0]), o(3, [2, 0])].map((x) => ({ ...x, boxes: x.boxes.map((b) => ({ ...b, thumb: b.thumb && b.thumb + '?new' })) }))
   const r = B.refreshed(sorted, now); assert.deepEqual(r.map((x) => x.order_id), [2, 3, 1, 9])
   assert.equal(r[2].boxes[0].thumb, 't1.0'); assert.equal(r[0].boxes[0].thumb, 't2.0?new', 'a new photo: its own picture')
   assert.equal(B.refreshed(sorted, now, new Set(['t1.0']))[2].boxes[0].thumb, 't1.0?new', 'an address that expired is replaced')
   const c = B.countSent([o(1, [1, 0])], 1, 2, 'x'); assert.equal(c[0].boxes[1].photos, 1); assert.equal(B.countSent([o(1, [1])], 1, 5, null)[0].unassigned, 1)
+  assert.equal(B.countSent([o(1, [2])], 1, 1, 'mesa', 'table')[0].boxes[0].thumb, 't1.0', 'the packed box stays its picture'); assert.deepEqual([B.countSent([o(1, [0])], 1, 1, 'x', 'packed')[0].boxes[0].packed, B.countSent([o(1, [])], 1, null, 'x', 'packed')[0].no_box.packed], [1, 1])
   console.log('ok - the list stays still')
 }
 { // words
-  assert.equal(B.markText(o(1, [0]), 'es'), 'Sin fotos'); assert.equal(B.markText(o(1, [1, 0, 0]), 'es'), 'Faltan fotos: 2 de 3'); assert.equal(B.markText(o(1, [1]), 'es'), null)
+  assert.equal(B.markText(o(1, [0]), 'es'), 'Sin fotos'); assert.equal(B.markText(o(1, [2, 0, 0]), 'es'), 'Faltan fotos: 2 de 3'); assert.equal(B.markText(o(1, [2]), 'es'), null); assert.equal(B.markText(o(1, [1]), 'es'), 'Fotos sin terminar')
   const m = { customer: 'Ana Torres', order_number: 'B-1', total: 3, photos: 2 }
   assert.equal(B.shareMessage({ ...m, number: 2 }, 'es'), 'Hola Ana, estas son las fotos de lo que pusimos en tu caja 2 de 3 antes de cerrarla. Orden B-1. Boxly')
   assert.equal(B.shareMessage({ ...m, number: null }, 'es'), 'Hola Ana, estas son las fotos de lo que pusimos en tus cajas antes de cerrarlas. Orden B-1. Boxly')
@@ -98,20 +104,21 @@ const w = (order_id, box_number, more = {}) => ({ id: `w${Math.random()}`, order
 }
 
 const at = Date.parse('2026-12-29T18:00:00Z') // 10:00 in Tijuana
-const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_photo_at: '2026-12-29T17:50:00Z', ...more }] }).orders[0]
+const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_photo_at: '2026-12-29T17:55:00Z', ready_at: '2026-12-29T17:50:00Z', ...more }] }).orders[0]
 { // the message to the customer, in words
   const says = (x, w2 = []) => B.notice(x, w2, 'es', at)
-  assert.match(says(day([2, 1])).text, /^Se le avisará a las 10:20/); assert.equal(says(day([2, 1])).action, 'block')
+  assert.match(says(day([2, 2])).text, /^Se le avisará a las 10:20/); assert.equal(says(day([2, 2])).action, 'block')
+  assert.equal(says(day([2, 2], { messages_on: false })), null, 'nobody is told: not a word about it'); assert.equal(says(day([2, 2], { messages_on: undefined })), null)
   assert.equal(says(day([0, 0], { last_photo_at: null })), null, 'nothing to say yet')
-  assert.equal(says(day([2, 0])).text, 'Se le avisará cuando todas las cajas tengan fotos'); assert.equal(says(day([2, 0]), [w(1, 2)]).kind, 'later')
-  assert.deepEqual([says(day([1], { message_blocked: true })).kind, says(day([1], { message_blocked: true })).action], ['blocked', 'unblock']); assert.equal(says(day([1], { message_blocked: null })).kind, 'at')
-  assert.equal(says(day([1], { holds: [{ id: 1, box_number: 1, reason: 'baterias' }], message_blocked: 'hold' })).kind, 'hold'); assert.equal(says(day([1], { holds: [{ id: 1, box_number: 1, reason: 'baterias', resolved_at: 'x' }] })).kind, 'at')
-  const told = o(1, [1, 1]); told.boxes.forEach((b) => { b.told_at = '2026-12-29T17:32:00Z' }); assert.match(says(B.readOrders([told])[0]).text, /^Cliente avisado, 9:32/)
-  told.boxes[1].told_at = null; assert.match(says({ ...B.readOrders([told])[0], last_photo_at: '2026-12-29T17:50:00Z' }).text, /^Cliente avisado de 1 de 2 cajas\. Se le avisará a las/)
-  const hidden = o(1, [1]); hidden.boxes[0].visible = 0; assert.equal(says(B.readOrders([hidden])[0]).text, 'Se le avisará cuando haya una foto que pueda ver')
-  assert.equal(says(day([1], { last_photo_at: '2026-12-29T17:00:00Z' })).kind, 'soon'); assert.equal(says(day([1], { last_photo_at: '2026-12-29T10:00:00Z' })).kind, 'late')
+  assert.equal(says(day([2, 0])).text, 'Se le avisará cuando todas las cajas estén listas'); assert.equal(says(day([2, 0]), [w(1, 2)]).kind, 'missing'); assert.equal(says(day([2, 2]), [w(1, 2)]).kind, 'later'); assert.equal(says(day([1])).text, 'Se le avisará cuando la caja esté lista')
+  assert.deepEqual([says(day([1], { message_blocked: true })).kind, says(day([1], { message_blocked: true })).action], ['blocked', 'unblock']); assert.equal(says(day([2], { message_blocked: null })).kind, 'at')
+  assert.equal(says(day([1], { holds: [{ id: 1, box_number: 1, reason: 'baterias' }], message_blocked: 'hold' })).kind, 'hold'); assert.equal(says(day([2], { holds: [{ id: 1, box_number: 1, reason: 'baterias', resolved_at: 'x' }] })).kind, 'at')
+  const told = o(1, [2, 2]); told.boxes.forEach((b) => { b.told_at = '2026-12-29T17:32:00Z' }); assert.match(says(B.readOrders([told])[0]).text, /^Cliente avisado, 9:32/)
+  told.boxes[1].told_at = null; assert.match(says({ ...B.readOrders([told])[0], ready_at: '2026-12-29T17:50:00Z' }).text, /^Cliente avisado de 1 de 2 cajas\. Se le avisará a las/)
+  const hidden = o(1, [2]); hidden.boxes[0].visible = 0; assert.equal(says(B.readOrders([hidden])[0]).text, 'Se le avisará cuando haya una foto que pueda ver')
+  assert.equal(says(day([2], { ready_at: '2026-12-29T17:00:00Z' })).kind, 'soon'); assert.equal(says(day([2], { ready_at: '2026-12-29T10:00:00Z' })).kind, 'late')
   assert.equal(says(day([1], { customer_visible: false })), null); assert.equal(says(B.readDay({ customer_visible: false, orders: [o(1, [1])] }).orders[0]), null)
-  assert.match(says(day([1], { notify_at: '2026-12-29T18:05:00Z' })).text, /a las 10:05/, 'the API says when')
+  assert.match(says(day([2], { notify_at: '2026-12-29T18:05:00Z' })).text, /a las 10:05/, 'the API says when')
   assert.equal(says(day([1], { status: 'cancelled' })), null); assert.equal(B.goneText(day([1], { order_deleted: true }), 'es'), 'Orden borrada')
   assert.equal(says(day([], { unassigned: 1 })).text, 'Se le avisará cuando la orden tenga su caja registrada')
   console.log('ok - when the customer is told')
@@ -120,7 +127,7 @@ const day = (boxes, more = {}) => B.readDay({ orders: [{ ...o(1, boxes), last_ph
   const x = B.readOrders([{ ...o(1, [1, 1]), holds: [{ id: 3, box_number: 2, reason: 'baterias', photo_ids: [8] }] }])[0]; x.boxes
   assert.deepEqual(B.boxRows(x).map((r) => r.hold?.id), [undefined, 3]); assert.equal(B.markText(x, 'es'), 'Revisar caja')
   // the boxes list: a mark only on the line it is about
-  const y = B.readDay({ orders: [{ order_id: 1, boxes: [{ number: 1, box_id: 50, ref: '1-3-1--a', photos: 1 }, { number: 2, box_id: 51, photos: 0 }, { number: 3, box_id: 51, photos: 1 }], holds: [{ id: 9, box_number: 1, reason: 'otro' }] }], pending: [{ order_id: 2, number: 2, box_id: 60, ref: 'r', boxes_total: 2 }] })
+  const y = B.readDay({ orders: [{ order_id: 1, boxes: [{ number: 1, box_id: 50, ref: '1-3-1--a', photos: 1 }, { number: 2, box_id: 51, photos: 0 }, { number: 3, box_id: 51, photos: 2, packed: 1, confirmed_at: 'x' }], holds: [{ id: 9, box_number: 1, reason: 'otro' }] }], pending: [{ order_id: 2, number: 2, box_id: 60, ref: 'r', boxes_total: 2 }] })
   assert.deepEqual(B.boxMark(y.orders[0], 50, 'es'), { text: 'Revisar caja', red: true }); assert.deepEqual(B.boxMark(y.orders[0], 51, 'es'), { text: 'Faltan fotos: 1 de 2', red: false }); assert.equal(B.boxMark(y.orders[0], 99, 'es'), null)
   assert.deepEqual([y.orders[0].boxes[0].ref, y.pending[0].boxes[0].ref], ['1-3-1--a', 'r']); assert.deepEqual(B.boxMark(y.pending[0], 60, 'es'), { text: 'Sin fotos', red: false })
   const twice = o(1, [1]); twice.boxes[0].hold = { id: 3, reason: 'otro' }; assert.equal(B.readOrders([{ ...twice, holds: [{ id: 3, box_number: 1, reason: 'otro' }] }])[0].holds.length, 1)

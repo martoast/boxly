@@ -20,10 +20,3 @@ export function shotLine<R>({ keep, onChange = () => {} }: { keep: (to: Target, 
     async idle() { while (preparing) await last },
   }
 }
-
-export type ShotState = 'saved' | 'waiting' | 'refused' | 'unsafe'
-/** Where a photo of this moment is. `waiting`: the phone's queue; one that left it is with the API. */
-export function shotState(shot: { id: string, photo_id: number | null }, waiting: { id: string, state: string, unsafe?: boolean }[]): ShotState {
-  const p = shot.photo_id ? null : waiting.find((x) => x.id === shot.id)
-  return !p ? 'saved' : p.state === 'refused' ? 'refused' : p.unsafe ? 'unsafe' : 'waiting'
-}

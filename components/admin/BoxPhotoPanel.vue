@@ -16,9 +16,10 @@
         <li v-for="g in groups" :key="g.number ?? 'x'" class="px-4 py-4 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h3 class="min-w-0 text-base font-bold text-gray-900">{{ boxTitle(g.number, order.boxes.length, lang) }}<span v-if="g.label" class="ml-2 text-[13px] font-normal text-gray-600">{{ g.label }}</span></h3>
-            <BoxPhotoMark v-if="!g.photos.length" :text="t.noPhotos" />
+            <BoxPhotoMark v-if="!g.photos.length || unfinished(g)" :text="g.photos.length ? t.unfinished : t.noPhotos" />
           </div>
 
+          <p v-if="finishedBy(g)" class="text-[13px] text-gray-600">{{ finishedBy(g) }}</p>
           <p v-for="was in lostBoxes(g)" :key="was" class="mt-1 text-sm font-semibold text-amber-900">{{ t.checkBox(was) }}</p>
           <div v-for="h in marks(g)" :key="h.id" class="mt-2 rounded-xl px-3 py-2.5 text-sm" :class="h.resolved_at ? 'bg-gray-50 text-gray-700' : 'bg-red-50 text-red-900'">
             <p class="flex items-start gap-2 font-bold"><FlagIcon class="mt-0.5 h-4 w-4 shrink-0" :class="h.resolved_at ? 'text-gray-500' : 'text-red-600'" aria-hidden="true" />{{ h.resolved_at ? resolutionText(h.resolution, lang) : t.holdMark }}</p>
@@ -36,7 +37,7 @@
               <span v-else-if="p.main && g.photos.length > 1" class="absolute bottom-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-black/75 text-yellow-300"><StarIcon class="h-4 w-4" aria-hidden="true" /></span>
               <span v-if="p.local" class="absolute left-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/75 text-white" :title="t.stillHere"><ArrowUpTrayIcon class="h-4 w-4" aria-hidden="true" /></span>
             </button>
-            <button v-if="g.number != null || !order.boxes.length" type="button" :aria-label="g.photos.length ? t.takeMore : t.take" style="aspect-ratio: 1" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-gray-300 px-1 text-center text-xs font-semibold leading-tight text-gray-700 min-[380px]:text-[13px] hover:bg-gray-50" @click="camera = { number: g.number }"><CameraIcon class="h-7 w-7" aria-hidden="true" />{{ g.photos.length ? '' : t.take }}</button>
+            <button v-if="g.number != null || !order.boxes.length" type="button" :aria-label="g.photos.length ? t.takeMore : t.take" style="aspect-ratio: 1" class="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-gray-300 px-1 text-center text-xs font-semibold leading-tight text-gray-700 min-[380px]:text-[13px] hover:bg-gray-50" @click="camera = { number: g.number, add: !!rowOf(g)?.done }"><CameraIcon class="h-7 w-7" aria-hidden="true" />{{ g.photos.length ? '' : t.take }}</button>
           </div>
         </li>
       </ul>
@@ -45,7 +46,7 @@
     </template>
 
     <template v-if="order">
-      <BoxPhotoCamera v-if="camera" :order="order" :number="camera.number" :lang="lang" :ns="ns" source="admin" @update:number="camera = { number: $event }" @close="camera = null; read()" @removed="read()" />
+      <BoxPhotoFlow v-if="camera" :key="camera.number ?? 'x'" :order="order" :number="camera.number" :add="camera.add" :next="next" :lang="lang" :ns="ns" source="admin" @next="camera = { number: next.number }" @close="camera = null; read()" @changed="read()" />
       <BoxPhotoViewer v-if="viewer" :key="viewer.past" :order="order" :number="viewer.number" :start="viewer.start" :past="viewer.past" office :blocked="order.blocked" source="admin" :detail="detail" :lang="lang" :ns="ns" @close="viewer = null" @changed="read()" @add="(n) => { viewer = null; camera = { number: n } }" @past="viewer = { number: viewer.number, past: true }" @block="(on) => { viewer = null; block(on) }" />
       <BoxPhotoMoveSheet :open="!!choosing" :order="choosing ? orderOfPhoto(choosing, [order]) : null" :number="choosing?.box_number ?? null" :lang="lang" :ns="ns" @close="choosing = null" @move="(to) => { const p = choosing; choosing = null; queue.move(p.id, to) }" />
     </template>
@@ -56,13 +57,13 @@
 <script setup>
 import { ArrowUpTrayIcon, BellIcon, BellSlashIcon, CameraIcon, CheckCircleIcon, EyeSlashIcon, FlagIcon, PhotoIcon } from '@heroicons/vue/24/outline'
 import { StarIcon } from '@heroicons/vue/24/solid'
-import BoxPhotoCamera from '~/components/admin/BoxPhotoCamera.vue'
+import BoxPhotoFlow from '~/components/admin/BoxPhotoFlow.vue'
 import BoxPhotoMark from '~/components/admin/BoxPhotoMark.vue'
 import BoxPhotoMoveSheet from '~/components/admin/BoxPhotoMoveSheet.vue'
 import BoxPhotoQueueBar from '~/components/admin/BoxPhotoQueueBar.vue'
 import BoxPhotoResolveSheet from '~/components/admin/BoxPhotoResolveSheet.vue'
 import BoxPhotoViewer from '~/components/admin/BoxPhotoViewer.vue'
-import { boxTitle, clock, errorText, notice, openHolds, orderOfPhoto, photoGroups, readDetail, reasonText, replacedPhotos, resolutionText, withHolds, withSent } from '~/utils/boxPhotos'
+import { boxRows, boxTitle, clock, errorText, nextBox, nextText, notice, openHolds, orderOfPhoto, photoGroups, readDetail, reasonText, replacedPhotos, resolutionText, withConfirms, withHolds, withSent } from '~/utils/boxPhotos'
 import { WORDS } from '~/utils/boxPhotoWords'
 import { visibleInterval } from '~/utils/sharedPoll'
 
@@ -84,7 +85,7 @@ const load = async () => { failed.value = ''; loading.value = true; try { await 
 const order = computed(() => {
   if (!detail.value) return null
   const o = readDetail(detail.value)
-  return withHolds({ ...o, order_id: props.orderId, order_number: o.order_number || props.orderNumber, customer: o.customer || props.customer }, queue.holds.value)
+  return withConfirms(withHolds({ ...o, order_id: props.orderId, order_number: o.order_number || props.orderNumber, customer: o.customer || props.customer }, queue.holds.value), queue.confirms.value)
 })
 const groups = computed(() => (detail.value ? photoGroups(detail.value, queue.waiting.value, props.orderId) : []))
 const previous = computed(() => replacedPhotos(detail.value).length)
@@ -96,6 +97,13 @@ const marks = (g) => {
   const known = groups.value.map((x) => x.number)
   return order.value.holds.filter((h) => h.box_number === g.number || (!known.includes(h.box_number) && g === groups.value.at(-1))).sort((a, b) => Number(!!a.resolved_at) - Number(!!b.resolved_at))
 }
+
+const rows = computed(() => (order.value ? boxRows(order.value, queue.waiting.value) : []))
+const rowOf = (g) => rows.value.find((r) => r.number === g.number && (g.number != null || !order.value.boxes.length))
+const unfinished = (g) => { const r = rowOf(g); return !!r && !r.done }
+/** Who said that everything is there, and when. */
+const finishedBy = (g) => { const b = g.number == null ? detail.value.no_box : detail.value.boxes.find((x) => Number(x.number) === g.number); return b?.done ? t.value.doneBy(b.confirmed_by, clock(b.confirmed_at, lang.value)) : '' }
+const next = computed(() => { const r = camera.value && nextBox(rows.value, camera.value.number); return r ? { number: r.number, text: nextText(order.value, r.number, lang.value) } : null })
 
 /** Where the photos that lost their box were, each place once: the pictures are too small for it. */
 const lostBoxes = (g) => [...new Set(g.photos.filter((p) => p.needs_check).map((p) => p.was_box))]
@@ -117,7 +125,7 @@ const block = (on, undo = true) => save(() => $customFetch(`${ns}/orders/${props
 const resolve = (body) => save(() => $customFetch(`${ns}/box-photos/holds/${resolving.value.id}`, { method: 'PATCH', body }), (res) => { resolving.value = null; toast.show({ message: res?.others_visible ? t.value.resolvedOthers(res.others_visible) : t.value.resolved, type: 'success', duration: res?.others_visible ? 9000 : 4000 }) })
 
 watch(choosing, (p) => { if (p) read() })
-const off = [queue.onSent((photo) => { detail.value = withSent(detail.value, photo, props.orderId); if (!camera.value) read() }), queue.onHold((h) => { if (h.order_id === props.orderId) read() })]
+const off = [queue.onSent((photo) => { detail.value = withSent(detail.value, photo, props.orderId); if (!camera.value) read() }), queue.onHold((h) => { if (h.order_id === props.orderId) read() }), queue.onConfirm((c) => { if (c.order_id === props.orderId) read() })]
 let stop = () => {}
 onMounted(() => {
   queue.resume()

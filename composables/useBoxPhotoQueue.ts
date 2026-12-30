@@ -1,4 +1,4 @@
-import { createPhotoQueue, phoneStore, queueSummary, type QueuedHold, type QueuedPhoto } from '~/utils/boxPhotoQueue'
+import { createPhotoQueue, phoneStore, queueSummary, type QueuedConfirm, type QueuedHold, type QueuedPhoto } from '~/utils/boxPhotoQueue'
 import { errorText } from '~/utils/boxPhotos'
 import type { ReadyPhoto } from '~/utils/boxPhotoImage'
 
@@ -8,10 +8,12 @@ type Sent = (photo: any, p: QueuedPhoto) => void
 
 const photos = shallowRef<(QueuedPhoto & { sending: boolean })[]>([])
 const holds = shallowRef<(QueuedHold & { sending: boolean })[]>([])
+const confirms = shallowRef<QueuedConfirm[]>([])
 const online = ref(true)
 const struggling = ref(false)
 const listeners = new Set<Sent>()
 const holdListeners = new Set<(h: QueuedHold) => void>()
+const confirmListeners = new Set<(c: QueuedConfirm) => void>()
 let queue: ReturnType<typeof createPhotoQueue> | null = null
 const FLAG = 'boxly-box-photos-waiting' // lets the other pages know, without opening the storage, that something was left
 
@@ -42,6 +44,7 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
         // taken again: the API changes the old one for it. Not when a "no se puede enviar" that names the old one is still on this phone
         const old = p.replaces && queue!.idOf(p.replaces)
         if (old && !queue!.holds().some((h) => h.photos.some((x) => x.photo_id === old))) f.append('replaces', String(old))
+        if (p.kind) f.append('kind', p.kind)
         f.append('client_id', p.id)
         if (p.taken_at) f.append('taken_at', p.taken_at)
         f.append('source', p.source)
@@ -51,6 +54,10 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
       },
       move: (id, p) => call(`/box-photos/${id}`, { method: 'PATCH', body: target(p), timeout: 30_000, retry: 0 }),
       remove: (id, p) => (p.replaced ? call(`/box-photos/${p.replaced}/restore`, { method: 'POST', timeout: 30_000, retry: 0 }) : call(`/box-photos/${id}`, { method: 'DELETE', timeout: 30_000, retry: 0 })),
+      confirm: (c) => call(`/orders/${c.order_id}/box-photos/confirm`, {
+        method: 'POST', timeout: 30_000, retry: 0,
+        body: { client_id: c.id, box_number: c.box_number, box_label: c.box_label, box_ref: c.box_ref, confirmed_at: new Date(c.at).toISOString(), ...(c.user_name && c.user_id !== user.value?.id ? { by_name: c.user_name } : {}) },
+      }),
       hold: (h) => call(`/orders/${h.order_id}/box-photos/holds`, {
         method: 'POST', timeout: 30_000, retry: 0,
         body: { client_id: h.id, box_number: h.box_number, reason: h.reason, note: h.note, photo_ids: h.photos.map((p) => p.photo_id), ...(h.user_name && h.user_id !== user.value?.id ? { by_name: h.user_name } : {}) },
@@ -60,11 +67,13 @@ function start(nuxt: any, user: Ref<any>, lang: () => 'es' | 'en') {
     onChange: () => {
       photos.value = queue!.list()
       holds.value = queue!.holds()
+      confirms.value = queue!.confirms()
       struggling.value = queue!.struggling()
-      try { photos.value.length || holds.value.length ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG) } catch {}
+      try { photos.value.length || holds.value.length || confirms.value.length ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG) } catch {}
     },
     onSent: (photo, p) => { for (const fn of [...listeners]) fn(photo, p) },
     onHold: (h) => { for (const fn of [...holdListeners]) fn(h) },
+    onConfirm: (c) => { for (const fn of [...confirmListeners]) fn(c) },
   })
   const kick = () => queue!.kick()
   online.value = navigator.onLine
@@ -86,15 +95,16 @@ export const useBoxPhotoQueue = () => {
     online: readonly(online),
     summary: computed(() => queueSummary(photos.value, { online: online.value, struggling: struggling.value, holds: holds.value })),
     holds: readonly(holds),
+    confirms: readonly(confirms),
     start: () => { ready() },
     /** Only if an earlier visit left photos on this phone. */
     resume: () => { try { if (localStorage.getItem(FLAG)) ready() } catch {} },
     /** `replaces`: the photo it was taken again instead of, the API's number or its id on this phone. */
-    add(to: Target, photo: ReadyPhoto, source: 'app' | 'admin', replaces: number | string | null = null) {
+    add(to: Target, photo: ReadyPhoto, source: 'app' | 'admin', replaces: number | string | null = null, kind: 'table' | 'packed' | null = null) {
       try { void navigator.storage?.persist?.() } catch {} // ask the phone not to clear it when space runs low
       return ready().add({
         id: newId(), order_id: to.order_id, order_number: to.order_number, customer: to.customer, box_number: to.box_number, box_label: to.box_label || null, box_ref: to.box_ref || null,
-        taken_at: photo.taken_at, source, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, mime: photo.mime, size: photo.bytes.byteLength, thumb: photo.thumb, at: Date.now(), replaces,
+        taken_at: photo.taken_at, source, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, mime: photo.mime, size: photo.bytes.byteLength, thumb: photo.thumb, at: Date.now(), replaces, kind,
       }, { file: photo.bytes, ...(photo.preview ? { preview: photo.preview } : {}) })
     },
     /** "No se puede enviar". `photoIds`: numbers the API gave, or ids of photos still on this phone. */
@@ -102,6 +112,9 @@ export const useBoxPhotoQueue = () => {
       id: newId(), order_id: to.order_id, order_number: to.order_number, customer: to.customer, box_number: to.box_number, reason: h.reason, note: h.note, user_id: user.value?.id ?? null, user_name: user.value?.name ?? null, at: Date.now(),
       photos: h.photoIds.map((id) => (typeof id === 'number' ? { id: null, photo_id: id } : { id, photo_id: null })),
     }),
+    /** "Sí, es todo": it goes when every photo of that box is saved. */
+    addConfirm: (to: Target) => ready().addConfirm({ id: newId(), order_id: to.order_id, box_number: to.box_number, box_label: to.box_label || null, box_ref: to.box_ref || null, at: Date.now(), user_id: user.value?.id ?? null, user_name: user.value?.name ?? null }),
+    removeConfirm: (box: { order_id: number, box_number: number | null }) => ready().removeConfirm(box),
     idOf: (id: string | number) => (queue ? queue.idOf(id) : id),
     removeHold: (id: string) => ready().removeHold(id),
     retryHold: (id: string) => ready().retryHold(id),
@@ -112,6 +125,7 @@ export const useBoxPhotoQueue = () => {
     async blob(id: string): Promise<Blob | null> { const b = await ready().bytes(id); return b ? new Blob([b.preview || b.file], { type: b.preview ? 'image/jpeg' : photos.value.find((p) => p.id === id)?.mime || 'image/jpeg' }) : null },
     /** Calls back with every photo the API saved; returns the unsubscribe. */
     onHold(fn: (h: QueuedHold) => void) { holdListeners.add(fn); return () => { holdListeners.delete(fn) } },
+    onConfirm(fn: (c: QueuedConfirm) => void) { confirmListeners.add(fn); return () => { confirmListeners.delete(fn) } },
     onSent(fn: Sent) { listeners.add(fn); return () => { listeners.delete(fn) } },
   }
 }

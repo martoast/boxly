@@ -11,6 +11,8 @@
 //    learn the photo's id, and then the deletion or the move is done on the API.
 //  - TAKEN AGAIN (`replaces`): the API changes the old photo for the new one when it saves it, so without signal the old one stays. When the old
 //    one is still here too, it goes first. Deleting the new one gives the old one back.
+//  - "SÍ, ES TODO" waits here too, until every photo of that box taken before it is saved: the API only hears it with all of them there. One the API
+//    refuses (the boxes changed) is dropped and the box shows as not finished: a person looks again.
 //  - "NO SE PUEDE ENVIAR" waits here too: it is sent once its photos are saved (it needs their ids), and never lost for lack of signal.
 // Store, network and clock are injected: the test drives it with fakes.
 
@@ -29,6 +31,7 @@ export type QueuedPhoto = {
   removed: boolean, moved: boolean
   unsafe?: boolean // could not be saved on the phone: it lives only in this open page
   replaces?: number | string | null // the photo it was taken again instead of: the API's number, or the id of one that was still here
+  kind?: 'table' | 'packed' | null // everything on the table, or the packed box
   replaced?: number | null // the API did change that one for this one: what an undo gives back
 }
 /** What is sent: the photo as it is, and a JPEG of it when it is an iPhone's HEIC. */
@@ -40,6 +43,8 @@ export type QueuedHold = {
   photos: { id: string | null, photo_id: number | null }[] // id: still in the queue. photo_id: the API has it
   state: 'waiting' | 'refused', error: string, tries: number, unsafe?: boolean
 }
+/** "Sí, es todo", said of one box. */
+export type QueuedConfirm = { id: string, order_id: number, box_number: number | null, box_label: string | null, box_ref: string | null, at: number, user_id: number | null, user_name: string | null, tries: number }
 export type Store = {
   put(p: QueuedPhoto, bytes: Bytes): Promise<boolean>
   update(p: QueuedPhoto): Promise<boolean> // only if it is still there
@@ -49,12 +54,16 @@ export type Store = {
   putHold(h: QueuedHold): Promise<boolean>
   holds(): Promise<QueuedHold[] | null>
   deleteHold(id: string): Promise<boolean>
+  putConfirm(c: QueuedConfirm): Promise<boolean>
+  confirms(): Promise<QueuedConfirm[] | null>
+  deleteConfirm(id: string): Promise<boolean>
 }
 export type Api = {
   send(p: QueuedPhoto, bytes: Bytes): Promise<any>
   move(photoId: number, p: QueuedPhoto): Promise<any>
   remove(photoId: number, p: QueuedPhoto): Promise<any> // with p.replaced: that one comes back, and this is its answer
   hold(h: QueuedHold): Promise<any>
+  confirm(c: QueuedConfirm): Promise<any>
 }
 
 const statusOf = (e: any): number | null => e?.response?.status ?? e?.statusCode ?? e?.status ?? null
@@ -66,12 +75,13 @@ export function refusal(e: any): boolean {
 /** The saved photo out of the API's answer, or null when the answer is not one. */
 export const savedPhoto = (res: any): any => { const p = res?.photo ?? res?.data ?? res; return p && typeof p === 'object' && Number(p.id) > 0 ? p : null }
 
-export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () => {}, onHold = () => {}, describe = (e: any) => String(e?.message || e), now = () => Date.now(), setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimer = (t: any) => clearTimeout(t) }: {
-  store: Store, api: Api, onChange?: () => void, onSent?: (photo: any, p: QueuedPhoto) => void, onHold?: (h: QueuedHold) => void, describe?: (e: any) => string,
+export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () => {}, onHold = () => {}, onConfirm = () => {}, describe = (e: any) => String(e?.message || e), now = () => Date.now(), setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimer = (t: any) => clearTimeout(t) }: {
+  store: Store, api: Api, onChange?: () => void, onSent?: (photo: any, p: QueuedPhoto) => void, onHold?: (h: QueuedHold) => void, onConfirm?: (c: QueuedConfirm) => void, describe?: (e: any) => string,
   now?: () => number, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (t: any) => void
 }) {
   let photos: QueuedPhoto[] = []
   let holds: QueuedHold[] = []
+  let confirms: QueuedConfirm[] = []
   const memory = new Map<string, Bytes>() // photos the phone could not store
   const known = new Map<string, number>() // sent from this page: client_id → the API's number
   const sending = new Set<string>()
@@ -94,11 +104,12 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
   /** What an earlier visit left on the phone. Safe to call again. */
   function load() {
     return (loaded ||= (async () => {
-      const [kept, marks] = [await store.list(), await store.holds()]
-      if (!kept || !marks) { loaded = null; pump(); return } // asked again on the next kick
+      const [kept, marks, said] = [await store.list(), await store.holds(), await store.confirms()]
+      if (!kept || !marks || !said) { loaded = null; pump(); return } // asked again on the next kick
       const have = new Set(photos.map((p) => p.id))
       photos = [...kept.filter((p) => !have.has(p.id)), ...photos].sort((a, b) => a.at - b.at)
       holds = [...marks.filter((h) => !holds.some((x) => x.id === h.id)), ...holds].sort((a, b) => a.at - b.at)
+      confirms = [...said.filter((c) => !confirms.some((x) => x.id === c.id)), ...confirms]
       onChange()
       pump()
     })())
@@ -127,6 +138,41 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
     return entry
   }
 
+  async function addConfirm(c: Omit<QueuedConfirm, 'tries'>) {
+    const entry = { ...c, tries: 0 }
+    await removeConfirm(c) // said again: once
+    confirms = [...confirms, entry]
+    onChange()
+    await store.putConfirm({ ...entry })
+    pump()
+  }
+  const sameBox = (a: { order_id: number, box_number: number | null }, b: { order_id: number, box_number: number | null }) => a.order_id === b.order_id && a.box_number === b.box_number
+  /** Its photos were all removed: what was said of them does not count for others. */
+  async function removeConfirm(box: { order_id: number, box_number: number | null }) {
+    const gone = confirms.filter((c) => sameBox(c, box) && !sending.has(c.id))
+    confirms = confirms.filter((c) => !gone.includes(c))
+    if (gone.length) onChange()
+    for (const c of gone) await store.deleteConfirm(c.id)
+  }
+  /** With every photo of the box from before it saved; one that was refused still has to find its box, so it waits for that too. */
+  const readyConfirms = () => confirms.filter((c) => !sending.has(c.id) && !photos.some((p) => sameBox(p, c) && p.kind !== 'packed' && p.at <= c.at))
+  async function runConfirm(c: QueuedConfirm) {
+    sending.add(c.id)
+    let over = false
+    try {
+      c.tries++
+      const res = await api.confirm(c)
+      if (!res?.confirmed_at) throw new Error('not the API')
+      failures = 0
+      over = true
+    } catch (e) { over = refusal(e); if (!over) waitMore() } finally {
+      sending.delete(c.id)
+      if (over) { confirms = confirms.filter((x) => x.id !== c.id); await store.deleteConfirm(c.id); onConfirm(c) }
+      onChange()
+      pump()
+    }
+  }
+
   // a mark goes first (it hides the photos from the customer), as soon as every photo of it has its number
   const readyHolds = () => holds.filter((h) => h.state === 'waiting' && !sending.has(h.id) && h.photos.every((x) => x.photo_id)).sort((a, b) => a.tries - b.tries || a.at - b.at)
   const ready = () => photos.filter((p) => p.state === 'waiting' && !sending.has(p.id) && !photos.some((x) => x.id === p.replaces)).sort((a, b) => a.tries - b.tries || a.at - b.at) // one that keeps failing never holds the others
@@ -135,7 +181,7 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
     const wait = waitUntil - now()
     if (wait > 0) { if (!timer) timer = setTimer(() => { timer = null; pump() }, wait); return }
     // one that keeps failing never holds the photos
-    const jobs = [...readyHolds().filter((h) => !h.tries).map((h) => () => void runHold(h)), ...ready().map((p) => () => void run(p)), ...readyHolds().filter((h) => h.tries).map((h) => () => void runHold(h))]
+    const jobs = [...readyHolds().filter((h) => !h.tries).map((h) => () => void runHold(h)), ...ready().map((p) => () => void run(p)), ...readyConfirms().map((c) => () => void runConfirm(c)), ...readyHolds().filter((h) => h.tries).map((h) => () => void runHold(h))]
     for (const go of jobs.slice(0, Math.max(0, PARALLEL - sending.size))) go()
   }
   /** Again now: the connection came back, the page is in front again, or the person asked. */
@@ -281,7 +327,8 @@ export function createPhotoQueue({ store, api, onChange = () => {}, onSent = () 
   }
 
   return {
-    load, add, remove, move, retry, kick, addHold, retryHold, removeHold,
+    load, add, remove, move, retry, kick, addHold, retryHold, removeHold, addConfirm, removeConfirm,
+    confirms: () => confirms.map((c) => ({ ...c })),
     /** The API's number of a photo sent from this page; the same id while it is not sent. */
     idOf: (id: string | number) => known.get(id as string) ?? id,
     holds: () => holds.map((h) => ({ ...h, sending: sending.has(h.id) })),
@@ -304,6 +351,19 @@ export function queueSummary(photos: QueuedPhoto[], { online = true, struggling 
 // ---- the phone's storage: IndexedDB. The picture's bytes apart from its data, so the list never loads megabytes -------------
 const DB = 'boxly-box-photos'
 export function phoneStore(): Store {
+  // a storage of its own: an older version of this page, still open in another tab, keeps reading the photos' one
+  const said = async <T>(fail: T, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> => new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(`${DB}-confirms`, 1)
+      req.onupgradeneeded = () => { req.result.createObjectStore('confirms', { keyPath: 'id' }) }
+      req.onerror = req.onblocked = () => resolve(fail)
+      req.onsuccess = () => {
+        const db = req.result, t = db.transaction('confirms', mode), r = fn(t.objectStore('confirms'))
+        t.oncomplete = () => { db.close(); resolve(mode === 'readonly' ? r.result : true as T) }
+        t.onerror = t.onabort = () => { db.close(); resolve(fail) }
+      }
+    } catch { resolve(fail) }
+  })
   const open = () => new Promise<IDBDatabase | null>((resolve) => {
     try {
       const req = indexedDB.open(DB, 1)
@@ -334,5 +394,8 @@ export function phoneStore(): Store {
     putHold: (h) => tx('readwrite', false, (t, done) => { t.objectStore('holds').put(h); done(true) }),
     holds: () => tx<QueuedHold[] | null>('readonly', null, (t, done) => { const g = t.objectStore('holds').getAll(); g.onsuccess = () => done(g.result || []) }),
     deleteHold: (id) => tx('readwrite', false, (t, done) => { t.objectStore('holds').delete(id); done(true) }),
+    putConfirm: (c) => said(false as boolean, 'readwrite', (s) => s.put(c)),
+    confirms: () => said<QueuedConfirm[] | null>(null, 'readonly', (s) => s.getAll()),
+    deleteConfirm: (id) => said(false as boolean, 'readwrite', (s) => s.delete(id)),
   }
 }

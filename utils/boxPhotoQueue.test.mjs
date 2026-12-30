@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createPhotoQueue, queueSummary, refusal, savedPhoto } from './boxPhotoQueue.ts'
 
 // ---- fakes: a phone whose storage outlives the page, an API that keeps one photo per client_id, a clock moved by hand ----
-const phone = () => { const photos = new Map(), bytes = new Map(), holds = new Map(); return { photos, bytes, holds, down: false,
+const phone = () => { const photos = new Map(), bytes = new Map(), holds = new Map(), said = new Map(); return { photos, bytes, holds, said, down: false,
   store() { const me = this; return {
     put: async (p, b) => (me.down ? false : (photos.set(p.id, { ...p }), bytes.set(p.id, b), true)),
     update: async (p) => photos.has(p.id) && !!photos.set(p.id, { ...p }),
@@ -13,10 +13,21 @@ const phone = () => { const photos = new Map(), bytes = new Map(), holds = new M
     putHold: async (h) => (me.down ? false : (holds.set(h.id, structuredClone(h)), true)),
     holds: async () => (me.down ? null : [...holds.values()].map((h) => structuredClone(h))),
     deleteHold: async (id) => holds.delete(id),
+    putConfirm: async (c) => (me.down ? false : (said.set(c.id, { ...c }), true)),
+    confirms: async () => (me.down ? null : [...said.values()].map((c) => ({ ...c }))),
+    deleteConfirm: async (id) => said.delete(id),
   } } } }
 const http = (status, message) => Object.assign(new Error(message || String(status)), { response: { status, _data: { message } } })
 const server = () => { const saved = new Map(), holds = new Map(); let id = 0; const s = { saved, holds, calls: [], mode: 'ok', boxes: 3,
   api: {
+    async confirm(c) {
+      s.calls.push(`confirm ${c.box_number}`)
+      if (s.mode === 'offline') throw new Error('<no response>')
+      if (s.mode === 'portal') return '<html>'
+      if (s.changed) throw http(422, 'Las cajas cambiaron.')
+      s.confirmed = { ...c, with: [...saved.values()].filter((p) => p.box_number === c.box_number && !p.deleted).length }
+      return { confirmed_at: 'x' }
+    },
     async hold(h) {
       s.calls.push(`hold ${h.id} ${h.photos.map((x) => x.photo_id).join('+')}`)
       if (s.mode === 'offline') throw new Error('<no response>')
@@ -275,4 +286,31 @@ const again = (id, replaces, box_number = 1) => ({ ...shot(id, box_number), repl
   sv.mode = 'offline'; await q2.add(again('b', 1), bytes()); await settle(); await q2.move('b', { box_number: 2 }); sv.mode = 'ok'; q2.kick(); await settle()
   assert.equal(sv.saved.get('b').box_number, 2); assert.equal(sv.saved.get('old').deleted, false)
   console.log('ok - an undo is not lost; moved to another box it changes nothing')
+}
+
+const yes = (box_number = 1, order_id = 7) => ({ id: `y${++n}`, order_id, box_number, box_label: null, box_ref: null, at: ++n, user_id: 1, user_name: 'Erick' })
+{ // "sí, es todo": only after every photo of that box is saved, through a whole box without signal and a reload; the packed one does not hold it
+  const ph = phone(), sv = server(), ck = clock(); sv.mode = 'offline'
+  const q = page(ph, sv, ck)
+  for (const id of ['a', 'b', 'c']) await q.add({ ...shot(id), kind: 'table' }, bytes())
+  await q.addConfirm(yes()); await q.add({ ...shot('p'), kind: 'packed' }, bytes()); await q.add({ ...shot('z', 2), kind: 'table' }, bytes()); await settle()
+  assert.ok(!sv.calls.some((c) => c.startsWith('confirm'))); q.stop()
+  const said = [], r = page(ph, sv, ck, { onConfirm: (c) => said.push(c.box_number) }); await r.load(); assert.equal(r.confirms().length, 1, 'kept')
+  sv.mode = 'ok'; r.kick(); await settle(); await settle()
+  assert.equal(sv.confirmed.with >= 3, true, 'with all of them there'); assert.deepEqual([said, r.confirms().length, ph.said.size, r.list().length], [[1], 0, 0, 0])
+  console.log('ok - "es todo" goes after its photos, also without signal')
+}
+{ // a photo that was refused holds it: the evidence is not complete. One taken after it does not
+  const ph = phone(), sv = server(), ck = clock(), q = page(ph, sv, ck)
+  await q.add({ ...shot('a', 9), kind: 'table' }, bytes()); await settle(); await q.addConfirm(yes(9)); await settle()
+  assert.equal(sv.confirmed, undefined); await q.move('a', { box_number: 2 }); await settle(); await settle(); assert.equal(q.confirms().length, 0)
+  sv.mode = 'portal'; await q.addConfirm(yes(3)); await settle(); assert.equal(q.confirms().length, 1, 'a hotel page is not a yes'); sv.mode = 'ok'; q.kick(); await settle(); assert.equal(q.confirms().length, 0)
+  console.log('ok - "es todo" waits for a refused photo')
+}
+{ // the boxes changed: dropped, the box shows as not finished. Its photos removed: it is not said of others. Said twice: once
+  const ph = phone(), sv = server(), ck = clock(), q = page(ph, sv, ck); sv.changed = true
+  await q.addConfirm(yes()); await settle(); assert.deepEqual([q.confirms().length, ph.said.size, sv.confirmed], [0, 0, undefined]); sv.changed = false
+  sv.mode = 'offline'; await q.add({ ...shot('a'), kind: 'table' }, bytes()); await q.addConfirm(yes()); await q.addConfirm(yes()); assert.equal(q.confirms().length, 1)
+  await q.removeConfirm({ order_id: 7, box_number: 1 }); assert.deepEqual([q.confirms().length, ph.said.size], [0, 0]); sv.mode = 'ok'; q.kick(); await settle(); assert.equal(sv.confirmed, undefined)
+  console.log('ok - "es todo" taken back')
 }

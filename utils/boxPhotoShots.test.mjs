@@ -1,6 +1,6 @@
 // node --experimental-strip-types utils/boxPhotoShots.test.mjs
 import assert from 'node:assert/strict'
-import { shotLine, shotState } from './boxPhotoShots.ts'
+import { shotLine } from './boxPhotoShots.ts'
 
 const later = () => { let done, fail; const p = new Promise((a, b) => { done = a; fail = b }); return { p, done, fail } }
 const box = (n) => ({ order_id: 7, order_number: 'B-7', customer: 'Ana', box_number: n, box_label: `Caja ${n}`, box_ref: `${n}-3-1--a` })
@@ -24,10 +24,5 @@ const box = (n) => ({ order_id: 7, order_number: 'B-7', customer: 'Ana', box_num
   await assert.rejects(bad, /jpeg_failed/)
   await line.idle()
   assert.deepEqual(kept, ['ok'])
-}
-{ // where each one is
-  const q = [{ id: 'a', state: 'waiting' }, { id: 'b', state: 'refused' }, { id: 'c', state: 'waiting', unsafe: true }]
-  assert.deepEqual(['a', 'b', 'c', 'gone'].map((id) => shotState({ id, photo_id: null }, q)), ['waiting', 'refused', 'unsafe', 'saved'])
-  assert.equal(shotState({ id: 'a', photo_id: 5 }, q), 'saved')
 }
 console.log('boxPhotoShots: ok')

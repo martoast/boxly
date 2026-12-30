@@ -38,3 +38,11 @@
 - BoxPhotoCamera has a retake mode (`replaces`), opened by BoxPhotoViewer. The API decides (photo.retake: replaced, or why not) and one restore undoes both.
 - Tests: npm run test:box-photos.
 - Simpler (Alex: "way too many options"): packing screens have one thing to do each. Retake is one tap with undo; the box's other tools (share, change box, hide, main, gallery, no avisar, fotos anteriores) are only on the order page, behind the "⋯" of a photo (BoxPhotoViewer `office`).
+
+# Box photos: everything that went inside (Alex 2026-12-29)
+- [x] BoxPhotoFlow: everything on the table (camera) → "¿Está todo aquí?" (all the photos) → the packed box → "Caja 1 lista" → next. Goes on where it was left
+- [x] One tap takes a photo off, in the camera's last photo or in the review, with undo; none left = from the start
+- [x] A box is done only when somebody said "Sí, es todo" and there is a photo of it packed; the list, the marks and the customer's notice follow that
+- [x] "Sí, es todo" waits on the phone for its photos (queue), also without signal
+### Review
+- BoxPhotoCamera is only the camera now; what comes before and after is in BoxPhotoFlow. Nothing is said about telling the customer while the API says messages_on is false. npm run test:box-photos.
