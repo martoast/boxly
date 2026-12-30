@@ -25,38 +25,19 @@
           </div>
         </div>
         <TrajectoryChart :title="t.visDaily" type="area" format="number" :categories="visDays" :series="visSeries" :colors="['#6366f1', '#cbd5e1']" :height="280" />
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="bg-white rounded-2xl shadow-sm border border-border p-5 lg:col-span-2">
-            <h3 class="text-base font-bold text-gray-900 mb-3">{{ t.visSources }}</h3>
-            <table class="w-full text-sm">
-              <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.visitorsCol }}</th><th class="font-medium pb-2 text-right">%</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th></tr></thead>
-              <tbody>
-                <tr v-for="r in visSources" :key="r.source" class="border-t border-gray-100">
-                  <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
-                  <td class="py-2 text-right tabular-nums">{{ r.visitors }}</td>
-                  <td class="py-2 text-right tabular-nums text-gray-500">{{ share(r.visitors, vis.visitors) }}%</td>
-                  <td class="py-2 text-right tabular-nums">{{ r.signups }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="bg-white rounded-2xl shadow-sm border border-border p-5 space-y-5">
-            <div v-for="g in visGroups" :key="g.title">
-              <h3 class="text-sm font-bold text-gray-900 mb-2">{{ g.title }}</h3>
-              <div v-for="(n, k) in g.rows" :key="k" class="flex items-center gap-2 mb-1.5">
-                <span class="w-24 text-xs text-gray-600 truncate">{{ g.name ? g.name(k) : k }}</span>
-                <div class="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full bg-indigo-500" :style="{ width: share(n, vis.visitors) + '%' }" /></div>
-                <span class="w-14 text-right text-xs tabular-nums text-gray-700">{{ share(n, vis.visitors) }}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
         <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900 mb-3">{{ t.visLandings }}</h3>
-          <div v-for="l in vis.landings" :key="l.path" class="flex justify-between text-sm py-1.5 border-t border-gray-100 first:border-0">
-            <span class="font-mono text-gray-700 truncate">{{ l.path }}</span><span class="tabular-nums text-gray-900">{{ l.sessions }}</span>
-          </div>
-          <p v-if="!vis.landings.length" class="text-sm text-gray-400">{{ t.visNone }}</p>
+          <h3 class="text-base font-bold text-gray-900 mb-3">{{ t.visSources }}</h3>
+          <table class="w-full text-sm">
+            <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.visitorsCol }}</th><th class="font-medium pb-2 text-right">%</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in visSources" :key="r.source" class="border-t border-gray-100">
+                <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
+                <td class="py-2 text-right tabular-nums">{{ r.visitors }}</td>
+                <td class="py-2 text-right tabular-nums text-gray-500">{{ share(r.visitors, vis.visitors) }}%</td>
+                <td class="py-2 text-right tabular-nums">{{ r.signups }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -142,26 +123,6 @@
             <p class="text-[11px] text-gray-400 mt-0.5">{{ new Date(r.at).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }} · {{ r.path }} · {{ t[r.device] || r.device }}<span v-if="r.source === 'rules'"> · {{ t.estNoAi }}</span></p>
           </div>
           <p v-if="!data.estimator.recent.length" class="text-sm text-gray-400 py-2">{{ t.visNone }}</p>
-        </div>
-      </section>
-
-      <!-- ERRORS + LOAD TIMES -->
-      <section class="bg-white rounded-2xl shadow-sm border border-border p-5">
-        <div class="flex items-start justify-between gap-4 flex-wrap mb-3">
-          <div>
-            <h3 class="text-base font-bold text-gray-900">{{ t.errTitle }}</h3>
-            <p class="text-xs text-gray-400 mt-0.5">{{ t.errHint }}</p>
-          </div>
-          <div class="flex gap-4 text-right">
-            <div v-for="(p, dev) in data.errors.perf" :key="dev">
-              <p class="text-[11px] text-gray-400">{{ t[dev] || dev }} · {{ t.loadMed }}</p>
-              <p class="text-base font-bold tabular-nums">{{ p.median_load_ms != null ? (p.median_load_ms / 1000).toFixed(1) + ' s' : '—' }}</p>
-            </div>
-          </div>
-        </div>
-        <p class="text-sm text-gray-700 mb-2"><b>{{ data.errors.errors }}</b> {{ t.errCount }} · <b>{{ data.errors.people_with_errors }}</b> {{ t.errPeople }}</p>
-        <div v-for="e in data.errors.top" :key="e.message" class="flex justify-between gap-4 text-xs py-1.5 border-t border-gray-100">
-          <span class="font-mono text-gray-700 truncate">{{ e.message }} <span class="text-gray-400">— {{ e.path }}</span></span><span class="tabular-nums shrink-0">{{ e.count }} · {{ e.people }} {{ t.people }}</span>
         </div>
       </section>
 
@@ -343,11 +304,6 @@ const t = createTranslations({
   source: { es: "Fuente", en: "Source" },
   visitorsCol: { es: "Visitantes", en: "Visitors" },
   signupsCol: { es: "Se registraron", en: "Signed up" },
-  visDevice: { es: "Dispositivo", en: "Device" },
-  visOs: { es: "Sistema", en: "OS" },
-  visBrowser: { es: "Navegador", en: "Browser" },
-  visCountry: { es: "País", en: "Country" },
-  visLandings: { es: "Página de llegada", en: "Landing page" },
   visNone: { es: "Aún sin datos.", en: "No data yet." },
   mobile: { es: "Celular", en: "Mobile" },
   desktop: { es: "Computadora", en: "Desktop" },
@@ -386,11 +342,6 @@ const t = createTranslations({
   fPaid: { es: "Pagaron caja", en: "Paid a box" },
   failedOn: { es: "Fallaron en", en: "Failed on" },
   googleClicks: { es: "Botón de Google", en: "Google button" },
-  errTitle: { es: "Errores y velocidad (14 días)", en: "Errors and speed (14 days)" },
-  errHint: { es: "Errores en las páginas de los clientes y tiempo de carga de la primera página.", en: "Errors on customers' pages and first-page load time." },
-  errCount: { es: "errores", en: "errors" },
-  errPeople: { es: "personas afectadas", en: "people affected" },
-  loadMed: { es: "carga (mediana)", en: "load (median)" },
 });
 
 const data = ref(null);
@@ -434,12 +385,6 @@ const bySource = (rows) => {
 const visSources = computed(() => bySource(vis.value?.sources).sort((a, b) => b.visitors - a.visitors));
 const acqSources = computed(() => bySource(data.value?.acquisition?.sources).sort((a, b) => b.signups - a.signups));
 const sourceName = (s) => (s === "direct" ? t.value.direct : SOURCE_NAMES[s] || s);
-const visGroups = computed(() => [
-  { title: t.value.visDevice, rows: vis.value?.devices ?? {}, name: (k) => t.value[k] || k },
-  { title: t.value.visOs, rows: vis.value?.os ?? {} },
-  { title: t.value.visBrowser, rows: vis.value?.browsers ?? {} },
-  { title: t.value.visCountry, rows: vis.value?.countries ?? {} },
-]);
 
 const metaSince = computed(() => (data.value?.meta_ads?.referrals_since ? new Date(data.value.meta_ads.referrals_since).toLocaleDateString("es-MX", { day: "numeric", month: "long" }) : "—"));
 
