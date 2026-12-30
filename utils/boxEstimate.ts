@@ -32,9 +32,23 @@ const DIMS: Record<string, { l: number, w: number, h: number }> = {
 export const SHOWN_BOXES = BOX_TIERS.filter((b) => DIMS[b.key]).map((b) => ({ ...b, dims: DIMS[b.key] }))
 export type ShownBox = typeof SHOWN_BOXES[number]
 
+// THE BOXES NOBODY LISTS, shown only when a load lands on one (Alex 2026-12-10; 2026-12-30: "so that the customer doesn't see that huge
+// jump and get scared off"). Extended = the S / M / L footprint 10 cm taller; Jumbo = an XL twice as long. Room scales with the
+// volume. No weight limits were given for these: an extended box keeps its base box's, the Jumbo takes two XLs'.
+const tall = (key: string, k: string) => {
+  const b = SHOWN_BOXES.find((x) => x.key === key)!
+  return { ...b, key: k, usable: Math.round(b.usable * (b.dims.h + 10) / b.dims.h * 10) / 10, dims: { ...b.dims, h: b.dims.h + 10 }, short: `${key}+`, es: `Caja ${key} Extendida`, en: `Box ${key} Extended` }
+}
+const plain = (key: string) => ({ ...SHOWN_BOXES.find((x) => x.key === key)!, short: key, es: `Caja ${key}`, en: `Box ${key}` })
+const XL_BOX = plain('XL')
+export const ALL_BOXES = [
+  plain('S'), tall('S', 'ES'), plain('M'), tall('M', 'EM'), plain('L'), tall('L', 'EL'), XL_BOX,
+  { ...XL_BOX, key: 'JUMBO', usable: XL_BOX.usable * 2, max_kg: XL_BOX.max_kg * 2, dims: { l: 104, w: 62, h: 53 }, short: 'Jumbo', es: 'Caja Jumbo', en: 'Jumbo Box' },
+]
+
 const TEE = ARCHETYPE_VOL.flat_soft
 // boxMath's `shoes` is a pair IN its box. Without it a pair takes about half (Alex: tenis usually ship without their box). The
-// estimator asks which (Alex 2026-12-30): 8 playeras + 2 pares are a Small without the shoe boxes and a Medium with them.
+// estimator asks which (Alex 2026-12-30): 8 playeras + 2 pares are a Small without the shoe boxes and a Small Extendida with them.
 export const LOOSE_SHOES = { vol: 0.7, kg: 0.9 }
 
 // One thing the customer has: from the AI reading their words, the plain parser, or a tile. Volume always comes from boxMath by
@@ -65,11 +79,13 @@ export function estimateLines(lines: EstimateLine[], view?: string | null, shoeB
     kg += (loose ? LOOSE_SHOES.kg : Number(l.kg) || 0) * n
     layers.push({ key: String(i), color: LINE_COLORS[i % LINE_COLORS.length], units: u })
   })
-  const xl = SHOWN_BOXES[SHOWN_BOXES.length - 1]
+  const top = ALL_BOXES[ALL_BOXES.length - 1]
   // Past the biggest box (volume with the packers' 15% squeeze, or weight) it is more than one box.
-  const boxes = Math.max(1, Math.ceil(Math.max(units / (xl.usable * 1.15), kg / xl.max_kg)))
-  const fit = boxes > 1 ? xl : fitTier(SHOWN_BOXES, units, kg)
-  const box = SHOWN_BOXES.find((b) => b.key === view) || fit
+  const boxes = Math.max(1, Math.ceil(Math.max(units / (top.usable * 1.15), kg / top.max_kg)))
+  // A long thing (guitar, skis…) needs a long side: an M Extendida is as roomy as an L, only taller, so those start at the L.
+  const ladder = lines.some((l) => l.arch === 'oversize_long' && l.quantity > 0) ? ALL_BOXES.slice(ALL_BOXES.findIndex((b) => b.key === 'L')) : ALL_BOXES
+  const fit = boxes > 1 ? top : fitTier(ladder, units, kg)
+  const box = ALL_BOXES.find((b) => b.key === view) || fit
   const volPct = Math.round((units / box.usable) * 100)
   const kgPct = Math.round((kg / box.max_kg) * 100)
   const pct = Math.max(volPct, kgPct)

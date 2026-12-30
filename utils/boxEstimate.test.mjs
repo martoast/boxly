@@ -1,6 +1,6 @@
 // The public box estimator reads the AI search's box model — these pin the answers a customer sees.
 import assert from 'node:assert/strict'
-import { estimate, estimateLines, parseItems, lineFor, boxCapacity, saidShoeBoxes, ESTIMATE_ITEMS, SHOWN_BOXES } from './boxEstimate.ts'
+import { estimate, estimateLines, parseItems, lineFor, boxCapacity, saidShoeBoxes, ESTIMATE_ITEMS, SHOWN_BOXES, ALL_BOXES } from './boxEstimate.ts'
 let pass = 0; const ok = (n, c) => { assert.ok(c, n); console.log('  ✓ ' + n); pass++ }
 
 ok('the four shown sizes, no XS and no half sizes', SHOWN_BOXES.map((b) => b.key).join() === 'S,M,L,XL')
@@ -8,12 +8,12 @@ ok('every tile has a box-model archetype', ESTIMATE_ITEMS.every((i) => typeof i.
 ok('nothing tapped: smallest box, empty', estimate({}).box.key === 'S' && estimate({}).pct === 0)
 
 // The complaint: "XL fits 100 prendas" — with hoodies and sweatpants it does not.
-ok('100 playeras do not fit one XL', estimate({ tee: 100 }).boxes === 2)
+ok('100 playeras do not fit one XL: a Jumbo', estimate({ tee: 100 }).box.key === 'JUMBO' && estimate({ tee: 100 }).boxes === 1)
 ok('70 playeras fit an XL', estimate({ tee: 70 }).box.key === 'XL' && estimate({ tee: 70 }).boxes === 1)
 ok('50 sudaderas need an XL, not an L', estimate({ hoodie: 50 }).box.key === 'XL')
 ok('a few things fit the small box', estimate({ tee: 6, jeans: 2, shoes: 1 }).box.key === 'S')
-ok('8 pairs of boxed sneakers fit the L (66×40×38), 10 need an XL', estimate({ shoes: 8 }, null, true).box.key === 'L' && estimate({ shoes: 10 }, null, true).box.key === 'XL')
-ok('8 playeras y 2 pares de tenis: S without the shoe boxes, M with them (Alex 2026-12-30)', estimate({ tee: 8, shoes: 2 }).box.key === 'S' && estimate({ tee: 8, shoes: 2 }, null, true).box.key === 'M')
+ok('boxed sneakers: 8 pairs an M Extendida, 10 an L Extendida, 14 an XL', estimate({ shoes: 8 }, null, true).box.key === 'EM' && estimate({ shoes: 10 }, null, true).box.key === 'EL' && estimate({ shoes: 14 }, null, true).box.key === 'XL')
+ok('8 playeras y 2 pares de tenis: S without the shoe boxes, S Extendida with them (Alex 2026-12-30)', estimate({ tee: 8, shoes: 2 }).box.key === 'S' && estimate({ tee: 8, shoes: 2 }, null, true).box.key === 'ES')
 ok('the shoe boxes only change the shoes', estimate({ tee: 30 }).units === estimate({ tee: 30 }, null, true).units)
 ok('said in the words: already answered', saidShoeBoxes('2 pares de tenis con su caja') === true && saidShoeBoxes('tenis sin las cajas') === false && saidShoeBoxes('sneakers without boxes') === false && saidShoeBoxes('sneakers in their boxes') === true)
 ok('not said: asked', saidShoeBoxes('8 playeras y 2 pares de tenis') === null)
@@ -53,4 +53,10 @@ ok('S card: ~15 playeras, 3 pares', boxCapacity('S').tees === 15 && boxCapacity(
   ok('a bowling ball weighs 7 kg even when called small', lineFor('Bowling ball', 1, 'rigid_small').kg === 7)
   ok('tile counts and lines give the same box', estimate({ hoodie: 50 }).box.key === estimateLines([lineFor('Sudadera', 50, 'medium_soft')]).box.key)
 }
+// The unlisted boxes, only when a load lands on one.
+ok('just over an S: S Extendida, 42 cm tall', estimate({ tee: 19 }).box.key === 'ES' && estimate({ tee: 19 }).box.dims.h === 42)
+ok('past the S Extendida: an M', estimate({ tee: 25 }).box.key === 'M')
+ok('too heavy for an M Extendida: an L', estimateLines([lineFor('Mancuerna', 1, 'rigid_small')].map((l) => ({ ...l, kg: 30 }))).box.key === 'L')
+ok('past the Jumbo: Jumbos counted', estimate({ tee: 300 }).boxes === 2 && estimate({ tee: 300 }).box.key === 'JUMBO')
+ok('every box is roomier and no lighter-duty than the one before it', ALL_BOXES.every((b, i) => !i || (b.usable >= ALL_BOXES[i - 1].usable && b.max_kg >= ALL_BOXES[i - 1].max_kg)))
 console.log(`\n${pass} passed`)

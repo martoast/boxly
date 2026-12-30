@@ -12,6 +12,7 @@ for (const n of large) for (const type of [null, 'oversize_long', 'rigid_large']
 assert.equal(estimateLines(parseItems('una guitarra')).fit.key, 'L')
 for (const n of ['Ernie Ball guitar strings', 'Cuerdas para guitarra', 'Guitar pedal', 'Púas de guitarra', 'Soporte para guitarra', 'Guitar Hero controller', 'bass drum', 'Largemouth bass lure', 'Pantalón bajo']) assert.notEqual(archetypeOf(n), 'oversize_long', n)
 for (const n of ['skateboard', 'Esquís', 'Palos de golf', 'Caña de pescar', 'Snowboard', 'Teclado musical Yamaha', 'keyboard piano']) assert.equal(estimateLines([lineFor(n, 1)]).fit.key, 'L', n)
-assert.equal(estimateLines([lineFor('Guitarra', 2)]).fit.key, 'XL', 'two of them do not share a Large')
+assert.equal(estimateLines([lineFor('Guitarra', 2)]).fit.key, 'JUMBO', 'two of them do not share a Large: one Jumbo')
+assert.equal(estimateLines([lineFor('Guitarra', 1), lineFor('Playera', 2)]).fit.key, 'L', 'and a couple of T-shirts beside it')
 for (const [q, is] of [['¿cuánto cuesta mandar unos esquís?', true], ['quiero mandar un piano', false], ['un piano digital', true], ['necesito cuerdas para guitarra', false], ['unos tenis', false]]) assert.equal(isLongThin(q), is, q)
 console.log('guitar: ok')

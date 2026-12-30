@@ -36,14 +36,14 @@
       <div ref="boxEl" class="lg:col-start-2 lg:row-start-1 lg:row-span-2 scroll-mt-24">
         <div class="flex justify-center gap-1.5">
           <button
-            v-for="b in SHOWN_BOXES"
+            v-for="b in tabs"
             :key="b.key"
             type="button"
             class="relative px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors"
             :class="b.key === est.box.key ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
             @click="view = b.key === est.fit.key ? null : b.key"
           >
-            {{ b.key }}
+            {{ b.short }}
             <span v-if="b.key === est.fit.key && est.units" class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white" />
           </button>
         </div>
@@ -74,7 +74,8 @@
         </svg>
         <!-- the answer -->
         <div class="text-center mt-1">
-          <p class="text-[13px] text-gray-500">{{ t.box }} {{ est.box.key }} · ${{ (price * (est.boxes > 1 ? est.boxes : 1)).toLocaleString('en-US') }} MXN<span v-if="est.boxes > 1"> ({{ est.boxes }} {{ t.boxesWord }})</span></p>
+          <p class="text-[13px] text-gray-500">{{ boxName(est.box) }} · ${{ (price * (est.boxes > 1 ? est.boxes : 1)).toLocaleString('en-US') }} MXN<span v-if="est.boxes > 1"> ({{ est.boxes }} {{ t.boxesWord }})</span></p>
+          <p v-if="boxNote" class="mt-0.5 text-[12px] text-gray-400">{{ boxNote }}</p>
           <div class="mt-2 mx-auto max-w-[260px] h-2 rounded-full bg-gray-100 overflow-hidden">
             <div class="h-full rounded-full transition-all duration-300" :class="est.fits ? (est.pct > 85 ? 'bg-amber-500' : 'bg-emerald-500') : 'bg-red-500'" :style="{ width: Math.min(100, est.pct) + '%' }" />
           </div>
@@ -88,6 +89,7 @@
             <button v-for="c in shoeChoices" :key="c.label" type="button" :aria-pressed="shoeBoxes === c.value" class="rounded-2xl px-3 py-2.5 text-center transition active:scale-[.98]" :class="shoeBoxes === c.value ? 'bg-primary-50 ring-2 ring-primary-600' : 'bg-white ring-1 ring-gray-300 hover:bg-gray-50'" @click="pickShoeBoxes(c.value)">
               <span class="block text-[15px] font-semibold text-gray-900">{{ c.label }}</span>
               <span class="block text-[13px] text-gray-600">{{ c.box }}</span>
+              <span v-if="c.cost" class="block text-[13px] font-medium text-gray-900">{{ c.cost }}</span>
             </button>
           </div>
         </div>
@@ -98,7 +100,7 @@
         </div>
         <div v-if="lines.length" class="mt-4 flex justify-center">
           <NuxtLink :to="ctaLink" class="inline-flex items-center px-6 py-3 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-[15px] font-semibold transition-colors active:scale-[.98]">
-            {{ t.choose }} {{ est.box.key }}
+            {{ t.choose }} {{ boxName(est.box) }}
           </NuxtLink>
         </div>
       </div>
@@ -148,7 +150,7 @@
  * search's own box model, so this, the cards and the chat agree. Lines are fixed with − / + / × (no new AI call); the tiles stay
  * behind "elegir de la lista" for people who would rather not type. The box is drawn to each size's real proportions at one scale.
  */
-import { ESTIMATE_ITEMS, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor, saidShoeBoxes } from '~/utils/boxEstimate'
+import { ESTIMATE_ITEMS, ALL_BOXES, SHOWN_BOXES, LINE_COLORS, estimateLines, lineFor, saidShoeBoxes } from '~/utils/boxEstimate'
 import { trackEvent } from '~/utils/track'
 
 defineProps({ ctaLink: { type: String, default: '/register' } })
@@ -172,7 +174,7 @@ const t = createTranslations({
   remove: { es: 'Quitar', en: 'Remove' },
   list: { es: 'O elige de la lista', en: 'Or pick from the list' },
   hideList: { es: 'Ocultar lista', en: 'Hide list' },
-  choose: { es: 'Elegir Caja', en: 'Choose Box' },
+  choose: { es: 'Elegir', en: 'Choose' },
   freight: { es: 'No cabe en ninguna caja:', en: 'Does not fit any box:' },
   noBox: { es: 'No cabe en caja', en: 'No box fits' },
   whatsapp: { es: 'Escríbenos por WhatsApp', en: 'Message us on WhatsApp' },
@@ -244,25 +246,34 @@ const addTile = (it) => merge([lineFor(it[language.value] || it.es, 1, it.arch)]
 const est = computed(() => estimateLines(lines.value, view.value, !!shoeBoxes.value))
 const shoeChoices = computed(() => (!lines.value.some((l) => l.arch === 'shoes' && !l.unboxable) ? null : [false, true].map((value) => {
   const e = estimateLines(lines.value, null, value), n = e.boxes, cost = (prices.value[e.fit.key] || 0) * n
-  return { value, label: value ? t.value.withBoxes : t.value.withoutBoxes, box: `${n > 1 ? `${n} ${t.value.boxesWord}` : t.value.box} ${e.fit.key}${cost ? ` · $${cost.toLocaleString('en-US')}` : ''}` }
+  return { value, label: value ? t.value.withBoxes : t.value.withoutBoxes, box: n > 1 ? `${n} × ${boxName(e.fit)}` : boxName(e.fit), cost: cost ? `$${cost.toLocaleString('en-US')} MXN` : '' }
 })))
 const pickShoeBoxes = (value) => { shoeBoxes.value = value; view.value = null; trackEvent('estimate_shoe_boxes', { with_boxes: value, box: est.value.fit.key }) }
 const price = computed(() => prices.value[est.value.box.key] || 0)
+const boxName = (b) => (isEs.value ? b.es : b.en)
+// the four listed sizes, plus the unlisted one (an extended size or the Jumbo) only when this load lands on it
+const tabs = computed(() => ALL_BOXES.filter((b) => b.key === est.value.fit.key || SHOWN_BOXES.some((s) => s.key === b.key)))
+const boxNote = computed(() => {
+  const k = est.value.box.key
+  if (k === 'JUMBO') return isEs.value ? 'El doble de larga que la XL (104 × 62 × 53 cm)' : 'Twice as long as the XL (104 × 62 × 53 cm)'
+  if (/^E[SML]$/.test(k)) return isEs.value ? `Una ${k.slice(1)} 10 cm más alta` : `A ${k.slice(1)} 10 cm taller`
+  return ''
+})
 const isEs = computed(() => language.value !== 'en')
 const waLink = computed(() => `https://wa.me/16195591910?text=${encodeURIComponent(isEs.value ? `Hola! Quiero enviar: ${est.value.freight.map((l) => l.name).join(', ')}` : `Hi! I want to ship: ${est.value.freight.map((l) => l.name).join(', ')}`)}`)
 
 const headline = computed(() => {
   const e = est.value
   if (!e.units) return isEs.value ? 'Caja vacía' : 'Empty box'
-  if (e.boxes > 1) return isEs.value ? `Necesitas ~${e.boxes} cajas XL` : `You need ~${e.boxes} XL boxes`
-  if (!e.fits) return isEs.value ? `No cabe en la Caja ${e.box.key}` : `Does not fit Box ${e.box.key}`
+  if (e.boxes > 1) return isEs.value ? `Necesitas ~${e.boxes} cajas Jumbo` : `You need ~${e.boxes} Jumbo boxes`
+  if (!e.fits) return isEs.value ? `No cabe en la ${boxName(e.box)}` : `Does not fit the ${boxName(e.box)}`
   return `${Math.min(100, e.pct)}% ${t.value.full}`
 })
 const detail = computed(() => {
   const e = est.value
   if (!e.units) return ''
   if (e.boxes > 1) return isEs.value ? 'O divide tu compra en dos envíos.' : 'Or split it into two shipments.'
-  if (!e.fits) return isEs.value ? `Usa la Caja ${e.fit.key}` : `Use Box ${e.fit.key}`
+  if (!e.fits) return isEs.value ? `Usa la ${boxName(e.fit)}` : `Use the ${boxName(e.fit)}`
   if (e.limitedBy === 'weight' && e.kgPct >= 50) return isEs.value ? `Aquí manda el peso: ~${e.kg} de ${e.box.max_kg} kg` : `Weight is the limit here: ~${e.kg} of ${e.box.max_kg} kg`
   if (e.teesLeft < 1) return isEs.value ? 'Está llena' : 'It is full'
   if (e.teesLeft === 1) return isEs.value ? 'Te cabe ~1 playera más' : 'Room for ~1 more T-shirt'
@@ -290,9 +301,11 @@ function step() {
 watch(target, () => { if (!raf && typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(step) })
 onBeforeUnmount(() => { if (raf) cancelAnimationFrame(raf) })
 
-const S = 3 // px per cm, the same for every box
+// px per cm: the same for every box (an S looks small next to an XL), shrunk only for one that would not fit the drawing (the Jumbo)
+const scale = (l, w) => Math.min(3, 286 / (l + w * 0.5))
 const pts = (...p) => p.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
 const g = computed(() => {
+  const S = scale(shown.l, shown.w)
   const fw = shown.l * S, fh = shown.h * S, dx = shown.w * S * 0.5, dy = shown.w * S * 0.3
   const x0 = (320 - fw - dx) / 2 - 6, y0 = 292
   const flap = Math.min(40, fh * 0.28)

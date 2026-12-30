@@ -23,18 +23,24 @@ const SIZE_BY_NAME: Record<string, string> = {
   'medium box': 'M',
   'large box': 'L',
   'extra large box': 'XL',
+  // not in the public tables: the estimator shows one only when a load lands on it
+  'extended small box': 'ES',
+  'extended medium box': 'EM',
+  'extended large box': 'EL',
+  'jumbo box': 'JUMBO',
 }
 
 // Last-known good prices (2026-07-27). Used only if the API is unreachable, so a
 // blip shows slightly stale prices rather than an empty or $0 pricing table.
 export const FALLBACK_BOX_PRICES: Record<string, number> = { S: 2400, M: 4400, L: 5600, XL: 6900 } // = Stripe 2026-12-11 (the $5,900 Large price is archived)
+const FALLBACK_EXTRA_PRICES: Record<string, number> = { ES: 3400, EM: 5150, EL: 6400, JUMBO: 8200 } // = Stripe 2026-12-30
 
 // NOTE: must be `export const … = () => {}`, matching every other composable
 // here. Declared as `export function`, Nuxt's auto-import scan skips it and the
 // components 500 with "useBoxPrices is not defined" at SSR.
 export const useBoxPrices = () => {
   const { $customFetch } = useNuxtApp() as any
-  const prices = useState<Record<string, number>>('boxPrices', () => ({ ...FALLBACK_BOX_PRICES }))
+  const prices = useState<Record<string, number>>('boxPrices', () => ({ ...FALLBACK_BOX_PRICES, ...FALLBACK_EXTRA_PRICES }))
   const loaded = useState<boolean>('boxPricesLoaded', () => false)
 
   async function load() {
@@ -54,7 +60,7 @@ export const useBoxPrices = () => {
       // Only accept a complete table — a partial response must not blank out
       // sizes that customers are looking at.
       if (Object.keys(FALLBACK_BOX_PRICES).every((s) => next[s] > 0)) {
-        prices.value = next
+        prices.value = { ...FALLBACK_EXTRA_PRICES, ...next }
         loaded.value = true
       }
     } catch {
