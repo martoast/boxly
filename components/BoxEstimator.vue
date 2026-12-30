@@ -248,7 +248,7 @@ const shoeChoices = computed(() => (!lines.value.some((l) => l.arch === 'shoes' 
   const e = estimateLines(lines.value, null, value), n = e.boxes, cost = (prices.value[e.fit.key] || 0) * n
   return { value, label: value ? t.value.withBoxes : t.value.withoutBoxes, box: n > 1 ? `${n} × ${boxName(e.fit)}` : boxName(e.fit), cost: cost ? `$${cost.toLocaleString('en-US')} MXN` : '' }
 })))
-const pickShoeBoxes = (value) => { shoeBoxes.value = value; view.value = null; trackEvent('estimate_shoe_boxes', { with_boxes: value, box: est.value.fit.key }) }
+const pickShoeBoxes = (value) => { shoeBoxes.value = value; view.value = null }
 const price = computed(() => prices.value[est.value.box.key] || 0)
 const boxName = (b) => (isEs.value ? b.es : b.en)
 // the four listed sizes, plus the unlisted one (an extended size or the Jumbo) only when this load lands on it

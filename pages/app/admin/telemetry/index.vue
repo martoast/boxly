@@ -31,7 +31,7 @@
             <table class="w-full text-sm">
               <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.visitorsCol }}</th><th class="font-medium pb-2 text-right">%</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th></tr></thead>
               <tbody>
-                <tr v-for="r in vis.sources" :key="r.source" class="border-t border-gray-100">
+                <tr v-for="r in visSources" :key="r.source" class="border-t border-gray-100">
                   <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
                   <td class="py-2 text-right tabular-nums">{{ r.visitors }}</td>
                   <td class="py-2 text-right tabular-nums text-gray-500">{{ share(r.visitors, vis.visitors) }}%</td>
@@ -97,7 +97,7 @@
           <table class="w-full text-sm">
             <thead><tr class="text-xs text-gray-400 text-left"><th class="font-medium pb-2">{{ t.source }}</th><th class="font-medium pb-2 text-right">{{ t.signupsCol }}</th><th class="font-medium pb-2 text-right">{{ t.paidBoxCol }}</th><th class="font-medium pb-2 text-right">%</th></tr></thead>
             <tbody>
-              <tr v-for="r in data.acquisition.sources" :key="r.source" class="border-t border-gray-100">
+              <tr v-for="r in acqSources" :key="r.source" class="border-t border-gray-100">
                 <td class="py-2 font-medium text-gray-800">{{ sourceName(r.source) }}</td>
                 <td class="py-2 text-right tabular-nums">{{ r.signups }}</td>
                 <td class="py-2 text-right tabular-nums">{{ r.paid_box }}</td>
@@ -118,49 +118,6 @@
           </div>
           <p v-if="Object.keys(data.signup_funnel.failed_fields).length" class="text-xs text-gray-500 mt-3">{{ t.failedOn }}: <span v-for="(n, f) in data.signup_funnel.failed_fields" :key="f" class="mr-2">{{ f }} ({{ n }})</span></p>
           <p class="text-xs text-gray-400 mt-1">{{ t.googleClicks }}: {{ data.signup_funnel.google }}</p>
-        </div>
-      </section>
-
-      <!-- ENGAGEMENT · CHECKOUT · FEATURES · INACTIVITY -->
-      <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.engTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.engHint }}</p>
-          <p class="text-2xl font-extrabold text-gray-900 tabular-nums">{{ data.engagement.active_7d }} <span class="text-sm font-medium text-gray-500">{{ t.in7 }}</span></p>
-          <p class="text-sm text-gray-600">{{ data.engagement.active_30d }} {{ t.in30 }} · {{ data.engagement.median_sessions_30d ?? '—' }} {{ t.sessionsEach }}</p>
-          <div class="mt-3 space-y-1">
-            <div v-for="(n, sec) in data.engagement.sections" :key="sec" class="flex justify-between text-xs"><span class="font-mono text-gray-600 truncate">/{{ sec }}</span><span class="tabular-nums text-gray-900">{{ n }}</span></div>
-          </div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.payTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.payHint }}</p>
-          <div v-for="k in payRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="font-semibold tabular-nums">{{ k.value }}</span></div>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.featTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.featHint }}</p>
-          <div v-for="k in featRows" :key="k.label" class="flex justify-between text-sm py-1"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
-          <template v-if="data.features.tutorial && data.features.tutorial.uses">
-            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.tutTitle }}</p>
-            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tutOpened }}</span><span class="tabular-nums"><b>{{ data.features.tutorial.people }}</b> <span class="text-gray-400">· {{ data.features.tutorial.uses }}</span></span></div>
-            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tutMedian }}</span><span class="tabular-nums">{{ data.features.tutorial.median_seconds ?? '—' }} s</span></div>
-            <div class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ t.tut30 }}</span><span class="tabular-nums">{{ data.features.tutorial.watched_30s }} / {{ data.features.tutorial.closed }}</span></div>
-          </template>
-          <template v-if="homeRows.length">
-            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.homeTitle }}</p>
-            <div v-for="k in homeRows" :key="k.label" class="flex justify-between text-sm py-0.5"><span class="text-gray-600">{{ k.label }}</span><span class="tabular-nums"><b>{{ k.people }}</b> <span class="text-gray-400">· {{ k.uses }}</span></span></div>
-          </template>
-          <template v-if="data.features.from_home && data.features.from_home.home_views">
-            <p class="text-xs font-semibold text-gray-500 mt-3 mb-1">{{ t.fromHome }} ({{ data.features.from_home.home_views }})</p>
-            <div v-for="(n, p) in data.features.from_home.next" :key="p" class="flex justify-between text-xs py-0.5"><span class="font-mono text-gray-600 truncate">→ {{ p }}</span><span class="tabular-nums">{{ n }}</span></div>
-            <div class="flex justify-between text-xs py-0.5"><span class="text-rose-600">{{ t.endedHome }}</span><span class="tabular-nums text-rose-600">{{ data.features.from_home.ended_on_home }}</span></div>
-          </template>
-        </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-border p-5">
-          <h3 class="text-base font-bold text-gray-900">{{ t.inaTitle }}</h3>
-          <p class="text-xs text-gray-400 mt-0.5 mb-3">{{ t.inaHint }}</p>
-          <div v-for="k in inaRows" :key="k.label" class="flex justify-between text-sm py-1"><span :class="k.cls">{{ k.label }}</span><span class="font-semibold tabular-nums">{{ k.value }}</span></div>
         </div>
       </section>
 
@@ -429,36 +386,6 @@ const t = createTranslations({
   fPaid: { es: "Pagaron caja", en: "Paid a box" },
   failedOn: { es: "Fallaron en", en: "Failed on" },
   googleClicks: { es: "Botón de Google", en: "Google button" },
-  engTitle: { es: "Uso de la cuenta", en: "Account use" },
-  engHint: { es: "Clientes con sesión en /app.", en: "Signed-in customers on /app." },
-  in7: { es: "en 7 días", en: "in 7 days" },
-  in30: { es: "en 30 días", en: "in 30 days" },
-  sessionsEach: { es: "visitas c/u (mediana)", en: "visits each (median)" },
-  payTitle: { es: "Pagos (30 días)", en: "Payments (30 days)" },
-  payHint: { es: "Quién abrió un link de pago contra lo que se pagó.", en: "Who opened a payment link against what was paid." },
-  payClickers: { es: "Abrieron un link de pago", en: "Opened a payment link" },
-  boxesPaid: { es: "Cajas pagadas", en: "Boxes paid" },
-  purchasesPaid: { es: "Compras pagadas", en: "Purchases paid" },
-  invoicesOpen: { es: "Facturas abiertas hoy", en: "Invoices open now" },
-  featTitle: { es: "Funciones (30 días)", en: "Features (30 days)" },
-  featHint: { es: "Personas · usos.", en: "People · uses." },
-  fEstimator: { es: "Estimador de caja", en: "Box estimator" },
-  fWhatsapp: { es: "WhatsApp", en: "WhatsApp" },
-  fAi: { es: "Búsqueda con IA", en: "AI search" },
-  fQuotes: { es: "Cotizaciones", en: "Quote requests" },
-  homeTitle: { es: "Inicio (clics en cada opción)", en: "Home (clicks per option)" },
-  tutTitle: { es: "Video tutorial", en: "Tutorial video" },
-  tutOpened: { es: "Lo abrieron", en: "Opened it" },
-  tutMedian: { es: "Tiempo abierto (mediana)", en: "Time open (median)" },
-  tut30: { es: "Lo vieron 30 s o más", en: "Watched 30 s or more" },
-  fromHome: { es: "Desde el inicio fueron a", en: "From the home they went to" },
-  endedHome: { es: "Se quedaron en el inicio (salieron)", en: "Stayed on the home (left)" },
-  inaTitle: { es: "Clientes que han pagado", en: "Customers who have paid" },
-  inaHint: { es: "Por su última caja y su última visita.", en: "By their last box and last visit." },
-  iBuying: { es: "Comprando (caja en 60 días)", en: "Buying (box in 60 days)" },
-  iVisiting: { es: "Visitan, no compran", en: "Visit, don't buy" },
-  iGone: { es: "Inactivos", en: "Gone" },
-  iBack: { es: "Regresaron (30 días)", en: "Came back (30 days)" },
   errTitle: { es: "Errores y velocidad (14 días)", en: "Errors and speed (14 days)" },
   errHint: { es: "Errores en las páginas de los clientes y tiempo de carga de la primera página.", en: "Errors on customers' pages and first-page load time." },
   errCount: { es: "errores", en: "errors" },
@@ -493,6 +420,19 @@ const visSeries = computed(() => [
   { name: t.value.visViews, data: (vis.value?.daily ?? []).map((d) => d.views) },
 ]);
 const SOURCE_NAMES = { google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", whatsapp: "WhatsApp", messenger: "Messenger", whatsapp_bot: "WhatsApp (bot de Suite)", messenger_bot: "Messenger (bot de Suite)", instagram_bot: "Instagram (bot de Suite)", email: "Email", youtube: "YouTube", chatgpt: "ChatGPT", bing: "Bing" };
+// one line per place: the bot's links, a shared link and the WhatsApp Business profile's own (l.wl.co) are all WhatsApp
+const SAME_SOURCE = { whatsapp_bot: "whatsapp", "l.wl.co": "whatsapp", messenger_bot: "messenger", instagram_bot: "instagram" };
+const bySource = (rows) => {
+  const out = {};
+  for (const r of rows ?? []) {
+    const source = SAME_SOURCE[r.source] || r.source;
+    const o = (out[source] ??= { source });
+    for (const [k, v] of Object.entries(r)) if (typeof v === "number") o[k] = (o[k] ?? 0) + v;
+  }
+  return Object.values(out);
+};
+const visSources = computed(() => bySource(vis.value?.sources).sort((a, b) => b.visitors - a.visitors));
+const acqSources = computed(() => bySource(data.value?.acquisition?.sources).sort((a, b) => b.signups - a.signups));
 const sourceName = (s) => (s === "direct" ? t.value.direct : SOURCE_NAMES[s] || s);
 const visGroups = computed(() => [
   { title: t.value.visDevice, rows: vis.value?.devices ?? {}, name: (k) => t.value[k] || k },
@@ -512,34 +452,12 @@ const estTiles = computed(() => {
   ];
 });
 
-// acquisition, funnel, engagement, payments, features, inactivity
+// the sign-up funnel
 const funnel = computed(() => {
   const f = data.value?.signup_funnel ?? {};
   return [
     { label: t.value.fVisitors, n: f.visitors ?? 0 }, { label: t.value.fRegister, n: f.saw_register ?? 0 }, { label: t.value.fStarted, n: f.started ?? 0 },
     { label: t.value.fSubmitted, n: f.submitted ?? 0 }, { label: t.value.fAccounts, n: f.accounts ?? 0 }, { label: t.value.fPaid, n: f.paid_box ?? 0 },
-  ];
-});
-const payRows = computed(() => {
-  const c = data.value?.checkout ?? {};
-  return [
-    { label: t.value.payClickers, value: c.pay_clickers ?? 0 }, { label: t.value.boxesPaid, value: c.boxes_paid ?? 0 },
-    { label: t.value.purchasesPaid, value: c.purchases_paid ?? 0 }, { label: t.value.invoicesOpen, value: c.invoices_open ?? 0 },
-  ];
-});
-const featRows = computed(() => {
-  const f = data.value?.features ?? {};
-  return [["fEstimator", "estimator"], ["fWhatsapp", "whatsapp"], ["fAi", "ai_search"], ["fQuotes", "quote_requests"]]
-    .map(([l, k]) => ({ label: t.value[l], people: f[k]?.people ?? 0, uses: f[k]?.uses ?? 0 }));
-});
-// the signed-in home's doors (home_click)
-const HOME_DOORS = { create: "Crear envío", ai_search: "Buscar con IA", personal_shopping: "Personal shopping", orders: "Mis envíos", order: "Un envío de la lista", orders_all: "Ver todos los envíos", address_copy: "Copiar dirección", casillero: "Entrega en San Diego", pricing: "Precios" };
-const homeRows = computed(() => Object.entries(data.value?.features?.home ?? {}).map(([k, v]) => ({ label: HOME_DOORS[k] || k, people: v.people, uses: v.uses })));
-const inaRows = computed(() => {
-  const i = data.value?.inactivity ?? {};
-  return [
-    { label: t.value.iBuying, value: i.buying ?? 0, cls: "text-emerald-700" }, { label: t.value.iVisiting, value: i.visiting ?? 0, cls: "text-amber-700" },
-    { label: t.value.iGone, value: i.gone ?? 0, cls: "text-gray-500" }, { label: t.value.iBack, value: i.reactivated_30d ?? 0, cls: "text-indigo-700" },
   ];
 });
 
